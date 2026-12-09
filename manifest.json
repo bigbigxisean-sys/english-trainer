@@ -1,0 +1,14 @@
+{
+  "name": "英语听说训练系统",
+  "short_name": "听说训练",
+  "description": "听写 · 跟读 · 复述 三环闭环，记录并评估英语听说进步",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f7f4",
+  "theme_color": "#2563eb",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

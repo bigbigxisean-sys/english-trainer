@@ -1,0 +1,962 @@
+/* ============================================================
+   App — 路由 / 今日四环 / 成长曲线 / 复习 / 校准测试
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let toastTimer = null;
+function Toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function openModal(html) { $('#modal').innerHTML = html; $('#overlay').classList.add('show'); }
+function closeModal() { $('#overlay').classList.remove('show'); $('#modal').innerHTML = ''; }
+$('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') closeModal(); });
+
+/* ---------- 运行时状态（不持久化）---------- */
+const RT = {
+  r1: { plays: {}, rate: 1, done: false },
+  r2: { loops: {}, recording: false },
+  r3: { round: 0, timer: null, remain: 0, results: [], rec: false, sr: false },
+  r4: { timer: null, sec: 0, running: false },
+  review: { deck: [], idx: 0, flipped: false }
+};
+
+/* ============================================================
+   路由
+   ============================================================ */
+$$('#mainTabs .tab').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+function switchTab(name) {
+  $$('#mainTabs .tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.tab-content').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
+  if (name === 'progress') renderProgress();
+  if (name === 'review') renderReview();
+  if (name === 'library') renderLibrary();
+  if (name === 'settings') renderSettings();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ============================================================
+   今日训练
+   ============================================================ */
+function currentSession() { return Store.ensureSession(Store.today()); }
+
+function renderToday() {
+  const st = Store.state, p = st.profile;
+  const hasLevel = !!p.level;
+
+  $('#placementGate').classList.toggle('hide', hasLevel);
+  $('#planBanner').classList.toggle('hide', !hasLevel);
+  $('#materialCard').classList.toggle('hide', !hasLevel);
+
+  const s = currentSession();
+  let mat = st.materials.find(m => m.id === s.materialId);
+  const mismatch = !mat || (hasLevel && mat.level !== p.level && !s.ring1);
+  if (mismatch) {
+    mat = Store.pickMaterial(p.level || 'B1');
+    s.materialId = mat.id; s.materialTitle = mat.title; s.level = mat.level;
+    Store.save();
+  }
+
+  /* 计划条 */
+  if (hasLevel) {
+    const cfg = LEVELS[p.level];
+    $('#planKicker').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
+    $('#planTitle').textContent = '今日：' + mat.title;
+    $('#planDesc').textContent = cfg.note + ' · 全部完成约 ' + p.minutes + ' 分钟。';
+    $('#planLevel').textContent = p.level;
+    $('#planWpm').textContent = cfg.wpmMin + '–' + cfg.wpmMax;
+    $('#planProgress').textContent = Store.completedRings(s) + ' / 4';
+    $('#planStreak').textContent = Store.streak() + ' 天';
+  }
+  $('#streakChip').textContent = '🔥 ' + Store.streak() + ' 天';
+
+  /* 材料卡 */
+  $('#matLevel').textContent = mat.level;
+  $('#matTitle').textContent = mat.title;
+  $('#matTitle').className = 'mat-title-lg';
+  $('#matMeta').innerHTML = `<span>${Store.words(mat.text).length} 词</span><span>级别 ${mat.level}</span><span>重点：${esc(mat.focus || '—')}</span>`;
+  $('#matText').textContent = mat.text;
+  $('#matHint').textContent = '先别看正文。做完环 1 再点开对照。';
+  $('#matTextWrap').classList.add('hide');
+  $('#r1Focus').textContent = mat.focus || '—';
+
+  /* 环状态 */
+  setRingStatus(1, s.ring1);
+  setRingStatus(2, s.ring2);
+  setRingStatus(3, s.ring3);
+  setRingStatus(4, s.ring4);
+
+  /* 解锁逻辑 */
+  $('#ring2').classList.toggle('locked', !s.ring1);
+  $('#ring3').classList.toggle('locked', !s.ring2);
+  $('#ring4').classList.toggle('locked', !s.ring3);
+
+  renderSentences(mat);
+  renderLoops();
+  restoreRings(s);
+}
+
+function setRingStatus(n, data) {
+  const el = $('#r' + n + 'Status');
+  if (!el) return;
+  if (data) { el.textContent = '已完成'; el.className = 'badge badge-green'; }
+  else { el.textContent = '未完成'; el.className = 'badge badge-gray'; }
+  const card = $('#ring' + n);
+  if (card) card.classList.toggle('done', !!data);
+}
+
+/* ---------- 环 1：听写 ---------- */
+function renderSentences(mat) {
+  const parts = TTS.splitSentences(mat.text);
+  $('#r1Sentences').className = 'loop-grid mb10';
+  $('#r1Sentences').innerHTML = parts.map((s, i) => `
+    <div class="loop" data-i="${i}">
+      <div class="idx">${i + 1}</div>
+      <div class="txt sec">第 ${i + 1} 句</div>
+      <button class="btn btn-outline btn-sm" data-play="${i}">▶ 播放</button>
+      <span class="note" data-count="${i}"></span>
+    </div>`).join('');
+  $$('#r1Sentences [data-play]').forEach(b => {
+    b.addEventListener('click', () => playSentence(Number(b.dataset.play), parts));
+  });
+}
+
+async function playSentence(i, parts) {
+  const used = RT.r1.plays[i] || 0;
+  if (used >= 3) { Toast('这句已经听了 3 遍，先写下来'); return; }
+  RT.r1.plays[i] = used + 1;
+  const c = $(`#r1Sentences [data-count="${i}"]`);
+  if (c) c.textContent = `已听 ${RT.r1.plays[i]}/3`;
+  await TTS.playSentence(parts[i], { rate: RT.r1.rate });
+}
+
+$('#r1PlayAll').addEventListener('click', async () => {
+  const mat = getMat();
+  RT.r1.plays.all = (RT.r1.plays.all || 0) + 1;
+  $('#r1Count').textContent = `整段连播 ${RT.r1.plays.all} 次`;
+  if (RT.r1.plays.all > 2) Toast('整段也最多听 2 次，剩下逐句听');
+  await TTS.speakAll(mat.text, { rate: RT.r1.rate });
+});
+
+$$('#r1Speed .speed-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    $$('#r1Speed .speed-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    RT.r1.rate = Number(b.dataset.rate);
+  });
+});
+
+$('#r1Peek').addEventListener('click', () => {
+  $('#matTextWrap').classList.remove('hide');
+  Toast('已显示文本。本环不计分，仍可继续跟读。');
+});
+
+$('#r1Submit').addEventListener('click', () => {
+  const mat = getMat();
+  const typed = $('#r1Input').value.trim();
+  if (!typed) { Toast('先写下你听到的内容'); return; }
+  const d = Store.diff(typed, mat.text);
+  const tags = {};
+  const rows = d.ops.filter(o => o.t === 'miss');
+  $('#r1Stats').innerHTML = `
+    <div class="result-stat"><div class="k">正确率</div><div class="v">${d.accuracy}%</div></div>
+    <div class="result-stat"><div class="k">听出 / 总数</div><div class="v">${d.hit} / ${d.total}</div></div>
+    <div class="result-stat"><div class="k">漏掉</div><div class="v" style="color:var(--red)">${rows.length}</div></div>
+    <div class="result-stat"><div class="k">多写</div><div class="v">${d.ops.filter(o => o.t === 'extra').length}</div></div>`;
+
+  $('#r1Miss').innerHTML = rows.length ? rows.map((o, k) => {
+    const guess = guessTag(o.w, mat.text);
+    tags[guess] = (tags[guess] || 0) + 1;
+    return `<div class="miss-item">
+      <span class="w">${esc(o.w)}</span>
+      <span class="xs sec">推测：</span>
+      <div class="chips" data-row="${k}">
+        ${TAG_LIST.map(t => `<button class="chip ${t === guess ? 'on' : ''}" data-tag="${t}">${t}</button>`).join('')}
+      </div>
+    </div>`;
+  }).join('') : `<div class="miss-item"><span class="ok">全对</span><span class="xs sec">这一段可以直接进下一环了</span></div>`;
+
+  $$('#r1Miss .chips').forEach(g => {
+    g.querySelectorAll('.chip').forEach(ch => {
+      ch.addEventListener('click', () => {
+        g.querySelectorAll('.chip').forEach(x => x.classList.remove('on'));
+        ch.classList.add('on');
+        Store.patchSession(Store.today(), {
+          ring1: { ...Store.sessionOf(Store.today()).ring1, tags: collectTags() }
+        });
+      });
+    });
+  });
+
+  $('#r1Result').classList.remove('hide');
+  $('#matTextWrap').classList.remove('hide');
+  $('#r1Result').querySelector('.diff-line')?.remove();
+
+  const tagsFinal = collectTags();
+  Store.patchSession(Store.today(), {
+    ring1: { accuracy: d.accuracy, hit: d.hit, total: d.total, tags: tagsFinal, minutes: 10, typed }
+  });
+  RT.r1.done = true;
+  setRingStatus(1, true);
+  $('#ring2').classList.remove('locked');
+  updateProgressBadge();
+  Toast('已记录：正确率 ' + d.accuracy + '%');
+});
+
+function collectTags() {
+  const out = {};
+  $$('#r1Miss .chips').forEach(g => {
+    const on = g.querySelector('.chip.on');
+    if (on) out[on.dataset.tag] = (out[on.dataset.tag] || 0) + 1;
+  });
+  return out;
+}
+
+const TAG_LIST = ['弱读', '连读', '词尾', '数字', '专名', '生词'];
+const STOP = new Set('a an the of to for and can could was were that have has had i you he she it we they at in on with as is are do did not no so but if or than then there this'.split(' '));
+function guessTag(w, target) {
+  const lw = w.toLowerCase();
+  if (/^\d+$/.test(lw)) return '数字';
+  if (STOP.has(lw) || lw.endsWith("'s") || lw.length <= 2) return '弱读';
+  if (/^[A-Z]/.test(target.split(/\s+/).find(t => t.toLowerCase().replace(/[^a-z']/g, '') === lw) || '')) return '专名';
+  if (/(s|ed|ing|'s|'ll|'ve|'d)$/.test(lw)) return '词尾';
+  return '连读';
+}
+
+function getMat() {
+  const s = currentSession();
+  return Store.state.materials.find(m => m.id === s.materialId) || Store.state.materials[0];
+}
+
+/* ---------- 环 2：跟读 ---------- */
+const LOOPS = [
+  { t: '看文本，0.8× 跟读', n: '先把每个词念准' },
+  { t: '看文本，原速跟读', n: '跟上节奏，不追音准' },
+  { t: '不看文本，原速跟读', n: '卡住就跳过，绝不停下' },
+  { t: '不看文本，原速跟读 + 录音', n: '这一遍存证' },
+  { t: '回听对比，只挑 2 处差异', n: '挑多了会崩' }
+];
+function renderLoops() {
+  const s = currentSession();
+  const done = (s.ring2 && s.ring2.loops) || {};
+  $('#r2Loops').innerHTML = LOOPS.map((l, i) => `
+    <div class="loop ${done[i] ? 'done' : ''}" data-loop="${i}">
+      <div class="idx">${done[i] ? '✓' : i + 1}</div>
+      <div class="txt">${l.t}<div class="note">${l.n}</div></div>
+      <button class="btn btn-outline btn-sm" data-mark="${i}">${done[i] ? '已完成' : '标记完成'}</button>
+    </div>`).join('');
+  $$('#r2Loops [data-mark]').forEach(b => {
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.mark);
+      RT.r2.loops[i] = true;
+      const row = b.closest('.loop');
+      row.classList.add('done');
+      row.querySelector('.idx').textContent = '✓';
+      b.textContent = '已完成';
+    });
+  });
+}
+
+$('#r2Rec').addEventListener('click', async () => {
+  const btn = $('#r2Rec');
+  if (!Rec.supported) { Toast('此浏览器不支持录音，请用 Chrome'); return; }
+  if (!RT.r2.recording) {
+    try {
+      await Rec.start();
+      RT.r2.recording = true;
+      btn.textContent = '■ 停止录音';
+      btn.classList.remove('btn-purple'); btn.classList.add('btn-red');
+    } catch (e) { Toast('没有麦克风权限，录音跳过'); }
+  } else {
+    const r = await Rec.stop();
+    RT.r2.recording = false;
+    btn.textContent = '● 重新录音（第 4 遍）';
+    btn.classList.add('btn-purple'); btn.classList.remove('btn-red');
+    if (r) {
+      const a = $('#r2Audio');
+      a.src = r.url; a.classList.remove('hide');
+      AudioDB.put('r2-' + Store.today(), r.blob).catch(() => {});
+      Toast('录音好了，对着原声听一遍');
+    }
+  }
+});
+
+$('#r2Done').addEventListener('click', () => {
+  const loops = { ...RT.r2.loops };
+  if (Object.keys(loops).length < 4) { Toast('5 遍里至少标记完成前 4 遍'); return; }
+  const notes = $('#r2Notes').value.trim();
+  const s = Store.patchSession(Store.today(), { ring2: { minutes: 15, loops, notes } });
+  setRingStatus(2, s.ring2);
+  $('#ring3').classList.remove('locked');
+  updateProgressBadge();
+  Toast('跟读完成');
+});
+
+/* ---------- 环 3：复述 ---------- */
+const R3_PLAN = [120, 90, 60];
+$('#r3Start').addEventListener('click', async () => {
+  if (RT.r3.round >= 3) { Toast('三遍已完成'); return; }
+  const dur = R3_PLAN[RT.r3.round];
+  RT.r3.remain = dur;
+  $('#r3Stop').classList.remove('hide');
+  $('#r3Start').disabled = true;
+  updateR3Timer();
+
+  /* 录音 + 可选语音识别 */
+  if (Rec.supported) {
+    try { await Rec.start(); RT.r3.rec = true; } catch (e) { RT.r3.rec = false; }
+  }
+  if (SR.supported) { RT.r3.sr = SR.start(t => { $('#r3WpmHint').textContent = '识别中：' + t.slice(-40); }); }
+
+  RT.r3.timer = setInterval(async () => {
+    RT.r3.remain--;
+    updateR3Timer();
+    if (RT.r3.remain <= 0) await stopR3Round(true);
+  }, 1000);
+});
+
+function updateR3Timer() {
+  const t = Math.max(0, RT.r3.remain);
+  const el = $('#r3Timer');
+  el.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+  el.className = 'timer' + (t <= 10 ? ' danger' : t <= 30 ? ' warn' : '');
+}
+
+$('#r3Stop').addEventListener('click', () => stopR3Round(false));
+
+async function stopR3Round(auto) {
+  clearInterval(RT.r3.timer);
+  RT.r3.timer = null;
+  $('#r3Stop').classList.add('hide');
+
+  let words = 0, dur = R3_PLAN[RT.r3.round];
+  if (RT.r3.rec) {
+    const r = await Rec.stop();
+    if (r) {
+      const a = $('#r3Audio'); a.src = r.url; a.classList.remove('hide');
+      AudioDB.put('r3-' + Store.today() + '-' + RT.r3.round, r.blob).catch(() => {});
+      dur = Math.max(20, r.duration || dur);
+    }
+    RT.r3.rec = false;
+  }
+  if (RT.r3.sr) {
+    SR.stop();
+    const txt = SR.text;
+    words = Store.words(txt).length;
+    RT.r3.sr = false;
+    if (!words) { Toast('自动识别没拿到内容，稍后手填词数'); }
+  }
+
+  RT.r3.results.push({ round: RT.r3.round + 1, words, dur, auto });
+  RT.r3.round++;
+
+  const w = words || Math.round(dur / 60 * (LEVELS[Store.state.profile.level || 'B1'].wpmMin + 10));
+  if (words) $('#r3Words').value = words;
+  const wpm = Math.round(w / (dur / 60));
+  $('#r3WpmHint').textContent = `第 ${RT.r3.round} 遍：${w} 词 / ${Math.round(dur)} 秒 ≈ ${wpm} WPM`;
+
+  if (RT.r3.round < 3) {
+    $('#r3Start').disabled = false;
+    $('#r3Start').textContent = `▶ 第 ${RT.r3.round + 1} 遍（${R3_PLAN[RT.r3.round] / 60} 分钟）`;
+    Toast('这一遍记下了。再来一遍，只求停顿更少');
+  } else {
+    $('#r3Start').disabled = true;
+    $('#r3Start').textContent = '三遍完成';
+    Toast('三遍完成，填一下停顿次数就能收工');
+  }
+}
+
+$('#r3Done').addEventListener('click', () => {
+  const words = Number($('#r3Words').value) || 0;
+  const pauses = Number($('#r3Pauses').value) || 0;
+  const last = RT.r3.results[RT.r3.results.length - 1];
+  const dur = last ? last.dur : 60;
+  const wpm = words ? Math.round(words / (dur / 60)) : 0;
+  if (!wpm) { Toast('先填说出的词数'); return; }
+  const s = Store.patchSession(Store.today(), {
+    ring3: { wpm, pauses, words, seconds: Math.round(dur), rounds: RT.r3.results.length, minutes: 15 }
+  });
+  setRingStatus(3, s.ring3);
+  $('#ring4').classList.remove('locked');
+  updateProgressBadge();
+  Toast(`记录：${wpm} WPM，停顿 ${pauses} 次`);
+});
+
+/* ---------- 环 4：泛听 ---------- */
+$('#r4Start').addEventListener('click', () => {
+  if (RT.r4.running) return;
+  RT.r4.running = true;
+  RT.r4.sec = 0;
+  $('#r4Stop').classList.remove('hide');
+  $('#r4Start').disabled = true;
+  RT.r4.timer = setInterval(() => {
+    RT.r4.sec++;
+    const m = Math.floor(RT.r4.sec / 60), s = RT.r4.sec % 60;
+    $('#r4Timer').textContent = m + ':' + String(s).padStart(2, '0');
+  }, 1000);
+});
+$('#r4Stop').addEventListener('click', () => {
+  clearInterval(RT.r4.timer);
+  RT.r4.running = false;
+  $('#r4Stop').classList.add('hide');
+  $('#r4Start').disabled = false;
+});
+$('#r4Done').addEventListener('click', () => {
+  clearInterval(RT.r4.timer);
+  RT.r4.running = false;
+  const manual = Number($('#r4Minutes').value) || 0;
+  const mins = manual || Math.max(1, Math.round(RT.r4.sec / 60));
+  const s = Store.patchSession(Store.today(), { ring4: { minutes: mins } });
+  setRingStatus(4, s.ring4);
+  updateProgressBadge();
+  Toast(`泛听 ${mins} 分钟已记录`);
+});
+
+/* ---------- 收工 ---------- */
+$('#btnFinishDay').addEventListener('click', () => {
+  const s = currentSession();
+  if (!s.ring1) { Toast('至少要完成环 1 才算打卡'); return; }
+  Store.bumpMaterial(s.materialId);
+  $('#streakChip').textContent = '🔥 ' + Store.streak() + ' 天';
+  openModal(`
+    <h2>今日完成 ✅</h2>
+    <p class="small sec">${esc(s.materialTitle)} · 听写 ${s.ring1.accuracy}%${s.ring3 ? ' · ' + s.ring3.wpm + ' WPM' : ''}</p>
+    <div class="divider"></div>
+    <p class="small">明天同一时间回来。连续 ${Store.streak()} 天。</p>
+    <div class="row mt16">
+      <button class="btn btn-primary" id="mClose">好</button>
+      <button class="btn btn-outline" id="mProgress">看成长曲线</button>
+    </div>`);
+  $('#mClose').addEventListener('click', closeModal);
+  $('#mProgress').addEventListener('click', () => { closeModal(); switchTab('progress'); });
+  renderToday();
+});
+
+$('#btnSwapMaterial').addEventListener('click', () => {
+  const st = Store.state;
+  const pool = st.materials.filter(m => m.level === (st.profile.level || 'B1'));
+  const s = currentSession();
+  const others = pool.filter(m => m.id !== s.materialId);
+  if (!others.length) { Toast('这个级别只有一段材料'); return; }
+  const next = others[Math.floor(Math.random() * others.length)];
+  s.materialId = next.id; s.materialTitle = next.title;
+  s.ring1 = null; s.ring2 = null; s.ring3 = null;
+  Store.save();
+  RT.r1.plays = {}; RT.r2.loops = {}; RT.r3 = { round: 0, timer: null, remain: 0, results: [], rec: false, sr: false };
+  $('#r1Input').value = ''; $('#r1Result').classList.add('hide');
+  renderToday();
+  Toast('换成：' + next.title);
+});
+
+function updateProgressBadge() {
+  const s = currentSession();
+  $('#planProgress').textContent = Store.completedRings(s) + ' / 4';
+}
+
+function restoreRings(s) {
+  if (s.ring1) {
+    $('#r1Input').value = s.ring1.typed || '';
+    $('#matTextWrap').classList.remove('hide');
+  }
+  if (s.ring2 && s.ring2.notes) $('#r2Notes').value = s.ring2.notes;
+  if (s.ring3) {
+    $('#r3Words').value = s.ring3.words || '';
+    $('#r3Pauses').value = s.ring3.pauses || '';
+  }
+  $('#ring1').classList.toggle('done', !!s.ring1);
+}
+
+/* ---------- 折叠 ---------- */
+$$('.ring-head').forEach(h => {
+  h.addEventListener('click', () => {
+    const card = h.closest('.ring');
+    if (card.classList.contains('locked')) { Toast('先完成上一环'); return; }
+    card.classList.toggle('open');
+  });
+});
+
+/* ============================================================
+   校准测试
+   ============================================================ */
+$('#btnStartPlacement').addEventListener('click', () => runPlacement());
+$('#btnRetake').addEventListener('click', () => runPlacement());
+
+function runPlacement() {
+  let i = 0, plays = 0, results = [], typed = '';
+  const total = PLACEMENT.length;
+
+  const step = () => {
+    if (i >= total) { finishPlacement(results); return; }
+    plays = 0; typed = '';
+    const item = PLACEMENT[i];
+    openModal(`
+      <h2>校准测试 · ${i + 1} / ${total}</h2>
+      <p class="xs sec">${item.level} 难度 · 最多听 3 遍，写下你听到的整句</p>
+      <div class="player mt16">
+        <button class="play-btn" id="pPlay">▶</button>
+        <span class="play-count" id="pCount">已听 0/3</span>
+      </div>
+      <textarea id="pInput" rows="3" placeholder="Type what you hear..."></textarea>
+      <div class="row mt16">
+        <button class="btn btn-primary" id="pNext">下一句</button>
+        <button class="btn btn-ghost btn-sm" id="pSkip">跳过这句</button>
+      </div>`);
+    $('#pPlay').addEventListener('click', async () => {
+      if (plays >= 3) { Toast('最多 3 遍'); return; }
+      plays++;
+      $('#pCount').textContent = `已听 ${plays}/3`;
+      await TTS.playSentence(item.text, { rate: 0.95 });
+    });
+    $('#pInput').addEventListener('input', e => { typed = e.target.value; });
+    $('#pNext').addEventListener('click', () => {
+      results.push({ tier: item.tier, accuracy: Store.diff(typed, item.text).accuracy });
+      i++; step();
+    });
+    $('#pSkip').addEventListener('click', () => {
+      results.push({ tier: item.tier, accuracy: 0 });
+      i++; step();
+    });
+  };
+  step();
+}
+
+function finishPlacement(results) {
+  const byTier = {};
+  results.forEach(r => { (byTier[r.tier] = byTier[r.tier] || []).push(r.accuracy); });
+  const avg = t => {
+    const a = byTier[t] || [];
+    return a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+  };
+  const t1 = avg(1), t2 = avg(2), t3 = avg(3), t4 = avg(4);
+  let level = 'A2';
+  if (t2 >= 70) level = 'B1';
+  if (t3 >= 70) level = 'B2';
+  if (t4 >= 70) level = 'C1';
+  const overall = Math.round(results.reduce((a, b) => a + b.accuracy, 0) / results.length);
+
+  Store.state.profile.level = level;
+  Store.state.profile.placement = { score: overall, tiers: { t1, t2, t3, t4 }, date: Store.today() };
+  Store.save();
+
+  openModal(`
+    <h2>定级完成：${level}</h2>
+    <div class="result-grid">
+      <div class="result-stat"><div class="k">总正确率</div><div class="v">${overall}%</div></div>
+      <div class="result-stat"><div class="k">A2 级</div><div class="v">${t1}%</div></div>
+      <div class="result-stat"><div class="k">B1 级</div><div class="v">${t2}%</div></div>
+      <div class="result-stat"><div class="k">B2 级</div><div class="v">${t3}%</div></div>
+      <div class="result-stat"><div class="k">C1 级</div><div class="v">${t4}%</div></div>
+    </div>
+    <p class="small sec">${LEVELS[level].note}。目标语速 ${LEVELS[level].wpmMin}–${LEVELS[level].wpmMax} WPM。</p>
+    <div class="row mt16"><button class="btn btn-primary" id="pDone">开始今日训练</button></div>`);
+  $('#pDone').addEventListener('click', () => { closeModal(); renderToday(); switchTab('today'); });
+}
+
+/* ============================================================
+   成长曲线
+   ============================================================ */
+function renderProgress() {
+  const st = Store.state, p = st.profile;
+  const t = Store.totals();
+  const acc = Store.avgLast('accuracy', 7);
+  const wpm = Store.avgLast('wpm', 7);
+  const cfg = LEVELS[p.level || 'B1'];
+
+  $('#kpiGrid').innerHTML = `
+    <div class="dash-card orange"><div class="label">连续天数</div><div class="value">${Store.streak()}<small>天</small></div><div class="sub">最长 ${Store.longestStreak()} 天</div></div>
+    <div class="dash-card accent"><div class="label">听写正确率</div><div class="value">${acc == null ? '—' : Math.round(acc) + '%'}</div><div class="sub">近 7 次均值 · 目标 ${cfg.pass}%</div></div>
+    <div class="dash-card purple"><div class="label">语速 WPM</div><div class="value">${wpm == null ? '—' : Math.round(wpm)}</div><div class="sub">目标 ${cfg.wpmMin}–${cfg.wpmMax}</div></div>
+    <div class="dash-card green"><div class="label">累计时长</div><div class="value">${Math.round(t.minutes / 60)}<small>小时</small></div><div class="sub">${t.days} 天 · ${t.minutes} 分钟</div></div>
+    <div class="dash-card teal"><div class="label">已复习卡片</div><div class="value">${t.cards}<small>张</small></div><div class="sub">到期 ${Store.dueCards().length} 张</div></div>`;
+
+  const accS = Store.series('accuracy');
+  const wpmS = Store.series('wpm');
+  const rawMin = {};
+  Store.series('minutes').forEach(p => { rawMin[p.date] = p.v; });
+  const minS = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = Store.addDays(Store.today(), -i);
+    minS.push({ date: d, v: rawMin[d] || 0 });
+  }
+
+  $('#charts').innerHTML = `
+    <div class="chart-wrap">
+      <div class="chart-head"><h3>听写正确率</h3>
+        <div class="legend"><span><i style="background:#2563eb"></i>每次</span><span><i style="background:#93bbf7"></i>7 次移动平均</span><span><i style="background:#16a34a"></i>通过线 ${cfg.pass}%</span></div></div>
+      <div id="chartAcc"></div>
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-head"><h3>语速 WPM</h3>
+        <div class="legend"><span><i style="background:#ea580c"></i>每次复述</span><span><i style="background:#16a34a"></i>目标区间</span></div></div>
+      <div id="chartWpm"></div>
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-head"><h3>每日投入（分钟）</h3><div class="legend"><span>近 30 天</span></div></div>
+      <div id="chartMin"></div>
+    </div>`;
+
+  drawLine($('#chartAcc'), accS, { color: '#2563eb', roll: 7, target: { y: cfg.pass, band: null }, yMin: 40, yMax: 100, unit: '%' });
+  drawLine($('#chartWpm'), wpmS, { color: '#ea580c', roll: 0, band: { lo: cfg.wpmMin, hi: cfg.wpmMax }, yMin: Math.max(40, cfg.wpmMin - 30), yMax: cfg.wpmMax + 20, unit: '' });
+  drawBars($('#chartMin'), minS, { color: '#7c3aed', unit: '分' });
+
+  renderHeat();
+  renderAssess();
+  renderHistory();
+}
+
+function chartFrame(w, h) {
+  return { w, h, pl: 40, pr: 14, pt: 16, pb: 26 };
+}
+function niceScale(lo, hi, target) {
+  target = target || 4;
+  if (!(hi > lo)) hi = lo + 1;
+  const raw = (hi - lo) / target;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+  const nlo = Math.floor(lo / step) * step;
+  const nhi = Math.ceil(hi / step) * step;
+  const ticks = [];
+  for (let v = nlo; v <= nhi + step * 0.001; v += step) ticks.push(Math.round(v * 100) / 100);
+  return { lo: nlo, hi: nhi, ticks };
+}
+
+function drawLine(el, data, opt) {
+  if (!data.length) { el.innerHTML = `<div class="empty-state"><div class="icon">📈</div><p>还没有数据。先完成几天训练。</p></div>`; return; }
+  const F = chartFrame(660, 220);
+  const vals = data.map(d => d.v);
+  const sc = niceScale(Math.min(...vals, opt.yMin ?? 0), Math.max(...vals, opt.yMax ?? 100), 4);
+  const lo = sc.lo, hi = sc.hi;
+  const n = data.length;
+  const X = i => F.pl + (n === 1 ? (F.w - F.pl - F.pr) / 2 : i * (F.w - F.pl - F.pr) / (n - 1));
+  const Y = v => F.h - F.pb - ((v - lo) / (hi - lo)) * (F.h - F.pt - F.pb);
+  const path = data.map((d, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(d.v).toFixed(1)).join(' ');
+  const area = path + ` L${X(n - 1).toFixed(1)} ${F.h - F.pb} L${X(0).toFixed(1)} ${F.h - F.pb} Z`;
+
+  let grid = '', labels = '';
+  sc.ticks.forEach(v => {
+    const y = Y(v);
+    grid += `<line class="grid-line" x1="${F.pl}" y1="${y}" x2="${F.w - F.pr}" y2="${y}"/>`;
+    labels += `<text x="${F.pl - 7}" y="${y + 3.5}" text-anchor="end">${Math.round(v)}${opt.unit || ''}</text>`;
+  });
+  let xl = '';
+  [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, a) => a.indexOf(v) === i).forEach(i => {
+    xl += `<text x="${X(i)}" y="${F.h - 8}" text-anchor="middle">${data[i].date.slice(5)}</text>`;
+  });
+
+  let band = '';
+  if (opt.band) {
+    const y1 = Y(Math.min(opt.band.hi, hi)), y2 = Y(Math.max(opt.band.lo, lo));
+    band = `<rect class="target-band" x="${F.pl}" y="${y1}" width="${F.w - F.pl - F.pr}" height="${Math.max(2, y2 - y1)}"/>`;
+  }
+  let tline = '';
+  if (opt.target && opt.target.y != null) {
+    tline = `<line class="target-line" x1="${F.pl}" y1="${Y(opt.target.y)}" x2="${F.w - F.pr}" y2="${Y(opt.target.y)}"/>`;
+  }
+  let roll = '';
+  if (opt.roll) {
+    const r = Store.rolling(data, opt.roll);
+    roll = `<path d="${r.map((d, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(d.v).toFixed(1)).join(' ')}" fill="none" stroke="#93bbf7" stroke-width="2.5" stroke-linecap="round"/>`;
+  }
+  const dots = data.map((d, i) => `<circle cx="${X(i)}" cy="${Y(d.v)}" r="${n > 40 ? 1.8 : 3}" fill="${opt.color}"/>`).join('');
+
+  el.innerHTML = `<svg class="chart" viewBox="0 0 ${F.w} ${F.h}" preserveAspectRatio="xMidYMid meet">
+    <defs><linearGradient id="g${opt.color.replace('#','')}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${opt.color}" stop-opacity=".18"/><stop offset="100%" stop-color="${opt.color}" stop-opacity="0"/>
+    </linearGradient></defs>
+    ${band}${grid}
+    <path d="${area}" fill="url(#g${opt.color.replace('#','')})"/>
+    <path d="${path}" fill="none" stroke="${opt.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${roll}${tline}${dots}${labels}${xl}
+  </svg>`;
+}
+
+function drawBars(el, data, opt) {
+  if (!data.length) { el.innerHTML = `<div class="empty-state"><div class="icon">📊</div><p>还没有数据。</p></div>`; return; }
+  const F = chartFrame(660, 200);
+  const vals = data.map(d => d.v);
+  const sc = niceScale(0, Math.max(10, ...vals), 3);
+  const hi = sc.hi;
+  const n = data.length;
+  const bw = Math.max(3, Math.min(22, (F.w - F.pl - F.pr) / n - 4));
+  const Y = v => F.h - F.pb - (v / hi) * (F.h - F.pt - F.pb);
+  const bars = data.map((d, i) => {
+    const x = F.pl + i * ((F.w - F.pl - F.pr) / n) + (((F.w - F.pl - F.pr) / n) - bw) / 2;
+    const y = Y(d.v);
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(F.h - F.pb - y).toFixed(1)}" rx="3" fill="${opt.color}" opacity="${d.v ? .85 : 0}"/>`;
+  }).join('');
+  let grid = '', labels = '';
+  sc.ticks.forEach(v => {
+    const y = Y(v);
+    grid += `<line class="grid-line" x1="${F.pl}" y1="${y}" x2="${F.w - F.pr}" y2="${y}"/>`;
+    labels += `<text x="${F.pl - 7}" y="${y + 3.5}" text-anchor="end">${Math.round(v)}</text>`;
+  });
+  el.innerHTML = `<svg class="chart" viewBox="0 0 ${F.w} ${F.h}" preserveAspectRatio="xMidYMid meet">${grid}${bars}${labels}
+    <text x="${F.pl}" y="${F.h - 8}">${data[0].date.slice(5)}</text>
+    <text x="${F.w - F.pr}" y="${F.h - 8}" text-anchor="end">${data[n - 1].date.slice(5)}</text></svg>`;
+}
+
+function renderHeat() {
+  const days = 84;
+  const map = {};
+  Store.state.sessions.forEach(s => { map[s.date] = (map[s.date] || 0) + (s.minutes || 0); });
+  const end = Store.today();
+  const start = Store.addDays(end, -(days - 1));
+  let cells = '';
+  for (let i = 0; i < days; i++) {
+    const d = Store.addDays(start, i);
+    const m = map[d] || 0;
+    const lv = m === 0 ? '' : m < 15 ? 'l1' : m < 30 ? 'l2' : m < 45 ? 'l3' : 'l4';
+    cells += `<i class="${lv}" title="${d} · ${m} 分钟"></i>`;
+  }
+  $('#heatmap').innerHTML = cells;
+  const done = Object.keys(map).filter(d => map[d] > 0).length;
+  $('#heatMeta').innerHTML = `<span>${done} / ${days} 天有记录</span>`;
+}
+
+function renderAssess() {
+  const list = Store.state.assessments;
+  const last = list[list.length - 1];
+  const prompt = ASSESS_PROMPTS[list.length % ASSESS_PROMPTS.length];
+  const prev = list[list.length - 2];
+
+  $('#assessBody').innerHTML = `
+    <p class="small sec">本期题目</p>
+    <p class="mt6" style="font-size:15px;font-weight:600">“${esc(prompt)}”</p>
+    <p class="xs sec mt6">录 90 秒，数一下词数和停顿。同一题目下次再用，就能比较真实进步。</p>
+    <div class="form-row mt16">
+      <div class="form-group"><label>词数</label><input type="number" id="asWords" placeholder="例：210"></div>
+      <div class="form-group"><label>2 秒以上停顿</label><input type="number" id="asPauses" placeholder="例：5"></div>
+    </div>
+    <div class="row">
+      <button class="btn btn-primary btn-sm" id="asSave">记录本次评估</button>
+      <span class="xs sec">${last ? '上次：' + last.date + ' · ' + last.wpm + ' WPM' + (prev ? '（前次 ' + prev.wpm + '）' : '') : '还没有评估记录'}</span>
+    </div>`;
+
+  $('#asSave').addEventListener('click', () => {
+    const w = Number($('#asWords').value) || 0;
+    const pz = Number($('#asPauses').value) || 0;
+    if (!w) { Toast('先填词数'); return; }
+    const wpm = Math.round(w / 1.5);
+    Store.state.assessments.push({ date: Store.today(), prompt, words: w, pauses: pz, wpm });
+    Store.save();
+    Toast('评估已记录：' + wpm + ' WPM');
+    renderAssess();
+  });
+}
+
+function renderHistory() {
+  const rows = Store.state.sessions
+    .filter(s => s.ring1 || (s.minutes || 0) > 0)
+    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
+  $('#historyCount').textContent = rows.length ? `最近 ${rows.length} 条` : '';
+  $('#historyBody').innerHTML = rows.length ? rows.map(s => `
+    <tr>
+      <td class="mono">${s.date.slice(5)}</td>
+      <td>${esc(s.materialTitle || '—')}</td>
+      <td>${s.ring1 ? `<span class="badge ${s.ring1.accuracy >= (LEVELS[s.level] || LEVELS.B1).pass ? 'badge-green' : 'badge-orange'}">${s.ring1.accuracy}%</span>` : '—'}</td>
+      <td class="mono">${s.ring3 ? s.ring3.wpm : '—'}</td>
+      <td class="mono">${s.ring3 ? s.ring3.pauses : '—'}</td>
+      <td class="mono">${s.minutes || 0}′</td>
+    </tr>`).join('') : `<tr><td colspan="6"><div class="empty-state"><p>还没有训练记录</p></div></td></tr>`;
+}
+
+/* ============================================================
+   复习
+   ============================================================ */
+function renderReview() {
+  const due = Store.dueCards(Store.state.profile.dailyCards || 8);
+  const all = Store.dueCards();
+  const nd = Store.nextDue();
+
+  $('#reviewKpi').innerHTML = `
+    <div class="dash-card purple"><div class="label">今日到期</div><div class="value">${all.length}<small>张</small></div><div class="sub">本轮安排 ${due.length} 张</div></div>
+    <div class="dash-card accent"><div class="label">卡片总数</div><div class="value">${Store.state.cards.length}</div><div class="sub">已进入复习 ${Store.state.cards.filter(c => c.reps > 0).length} 张</div></div>
+    <div class="dash-card green"><div class="label">下次到期</div><div class="value" style="font-size:18px">${nd ? nd.slice(5) : '—'}</div><div class="sub">按 SM-2 间隔</div></div>`;
+  $('#dueCount').textContent = all.length;
+
+  RT.review.deck = due;
+  RT.review.idx = 0;
+  RT.review.flipped = false;
+  renderFlashcard();
+
+  /* 错因分布 */
+  const es = Store.errorStats();
+  const keys = Object.keys(es);
+  if (!keys.length) {
+    $('#errorChart').innerHTML = `<div class="empty-state"><p>做完几次听写后，这里会显示你最常漏掉的是哪一类。</p></div>`;
+  } else {
+    const max = Math.max(...keys.map(k => es[k]));
+    $('#errorChart').innerHTML = keys.sort((a, b) => es[b] - es[a]).map(k => `
+      <div class="row mb10" style="gap:12px">
+        <div class="small" style="width:44px;font-weight:600">${esc(k)}</div>
+        <div class="progress" style="flex:1"><i style="width:${Math.round(es[k] / max * 100)}%;background:${k === '弱读' ? '#2563eb' : k === '连读' ? '#7c3aed' : k === '词尾' ? '#ea580c' : '#16a34a'}"></i></div>
+        <div class="small mono sec" style="width:34px;text-align:right">${es[k]}</div>
+      </div>`).join('');
+  }
+
+  $('#phonRules').innerHTML = PHON_RULES.map(r => `
+    <div class="mb10">
+      <div class="small" style="font-weight:700">${esc(r.t)}</div>
+      <div class="xs sec">${esc(r.d)}</div>
+    </div>`).join('');
+}
+
+function renderFlashcard() {
+  const area = $('#flashArea');
+  if (Store.state.profile.level === null) {
+    area.innerHTML = `<div class="empty-state"><div class="icon">🎯</div><p>先做校准测试，再开始复习。</p></div>`;
+    return;
+  }
+  const deck = RT.review.deck;
+  if (!deck.length || RT.review.idx >= deck.length) {
+    area.innerHTML = `<div class="empty-state"><div class="icon">✅</div><p>${deck.length ? '这一轮复习完成。' : '今天没有到期卡片。'}</p></div>`;
+    return;
+  }
+  const c = deck[RT.review.idx];
+  area.innerHTML = `
+    <div class="between mb10">
+      <span class="badge badge-blue">${esc(c.tag)}</span>
+      <span class="xs sec">${RT.review.idx + 1} / ${deck.length}</span>
+    </div>
+    <div class="flash ${RT.review.flipped ? 'flipped' : ''}" id="flash">
+      <div class="flash-inner">
+        <div class="flash-face flash-front"><div class="q">${esc(c.front)}</div><div class="xs sec mt10">点一下看答案</div></div>
+        <div class="flash-face flash-back"><div class="a">${esc(c.back)}</div><div class="ex">${esc(c.ex || '')}</div></div>
+      </div>
+    </div>
+    <div class="row mt16" id="gradeRow" style="${RT.review.flipped ? '' : 'visibility:hidden'}">
+      <button class="btn btn-red btn-sm" data-q="0">忘了</button>
+      <button class="btn btn-orange btn-sm" data-q="3">勉强</button>
+      <button class="btn btn-primary btn-sm" data-q="4">记得</button>
+      <button class="btn btn-green btn-sm" data-q="5">轻松</button>
+    </div>`;
+  $('#flash').addEventListener('click', () => {
+    RT.review.flipped = !RT.review.flipped;
+    $('#flash').classList.toggle('flipped', RT.review.flipped);
+    $('#gradeRow').style.visibility = RT.review.flipped ? 'visible' : 'hidden';
+  });
+  $$('#gradeRow [data-q]').forEach(b => {
+    b.addEventListener('click', () => {
+      Store.grade(c, Number(b.dataset.q));
+      RT.review.idx++;
+      RT.review.flipped = false;
+      renderFlashcard();
+      if (RT.review.idx % 4 === 0) renderReview();
+    });
+  });
+}
+
+/* ============================================================
+   材料库
+   ============================================================ */
+function renderLibrary() {
+  const list = Store.state.materials.slice().sort((a, b) => a.level.localeCompare(b.level));
+  $('#libCount').textContent = `${list.length} 段`;
+  $('#libBody').innerHTML = list.map(m => `
+    <tr>
+      <td>${esc(m.title)}</td>
+      <td><span class="badge badge-gray">${m.level}</span></td>
+      <td class="mono">${Store.words(m.text).length}</td>
+      <td class="mono">${m.uses || 0}</td>
+      <td class="mono xs sec">${m.lastUsed ? m.lastUsed.slice(5) : '—'}</td>
+      <td><button class="btn btn-ghost btn-sm" data-del="${m.id}">删除</button></td>
+    </tr>`).join('');
+  $$('#libBody [data-del]').forEach(b => {
+    b.addEventListener('click', () => {
+      const id = b.dataset.del;
+      const m = Store.state.materials.find(x => x.id === id);
+      if (!confirm(`删除「${m.title}」？`)) return;
+      Store.state.materials = Store.state.materials.filter(x => x.id !== id);
+      Store.save(); renderLibrary(); Toast('已删除');
+    });
+  });
+}
+
+$('#libAdd').addEventListener('click', () => {
+  const title = $('#libTitle').value.trim();
+  const text = $('#libText').value.trim();
+  const level = $('#libLevel').value;
+  if (!title || text.length < 20) { Toast('标题和正文都要填'); return; }
+  Store.state.materials.push({
+    id: 'u' + Date.now(), level, title, text, focus: '自定义', uses: 0, lastUsed: null
+  });
+  Store.save();
+  $('#libTitle').value = ''; $('#libText').value = '';
+  renderLibrary(); Toast('已加入材料库');
+});
+
+/* ============================================================
+   设置
+   ============================================================ */
+function renderSettings() {
+  const p = Store.state.profile;
+  if (p.level) $('#setLevel').value = p.level;
+  $('#setMinutes').value = p.minutes;
+  $('#setCards').value = p.dailyCards;
+  $('#setRate').value = String(p.rate);
+
+  const vs = TTS.voices;
+  $('#setVoice').innerHTML = vs.length
+    ? vs.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join('')
+    : `<option value="">（浏览器未提供英文语音）</option>`;
+  if (p.voice) $('#setVoice').value = p.voice;
+
+  const pl = p.placement;
+  $('#placementInfo').textContent = pl
+    ? `上一次校准：${pl.date} · 总分 ${pl.score}% · A2 ${pl.tiers.t1}% / B1 ${pl.tiers.t2}% / B2 ${pl.tiers.t3}% / C1 ${pl.tiers.t4}%`
+    : '还没做过校准测试。';
+}
+
+$('#setSave').addEventListener('click', () => {
+  const p = Store.state.profile;
+  p.level = $('#setLevel').value;
+  p.minutes = Number($('#setMinutes').value) || 45;
+  p.dailyCards = Number($('#setCards').value) || 8;
+  p.rate = Number($('#setRate').value) || 1;
+  p.voice = $('#setVoice').value;
+  TTS.setPrefs({ voiceURI: p.voice, rate: p.rate });
+  Store.save();
+  renderToday(); Toast('设置已保存');
+});
+
+$('#btnExport').addEventListener('click', () => Store.exportJSON());
+$('#btnExportTop').addEventListener('click', () => Store.exportJSON());
+$('#btnImport').addEventListener('click', () => $('#fileImport').click());
+$('#fileImport').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try { Store.importJSON(r.result); Toast('导入成功'); location.reload(); }
+    catch (err) { Toast('导入失败：' + err.message); }
+  };
+  r.readAsText(f);
+});
+$('#btnReset').addEventListener('click', () => {
+  if (!confirm('清空所有训练记录、材料和卡片？此操作不可撤销。')) return;
+  Store.reset(); location.reload();
+});
+
+/* ============================================================
+   启动
+   ============================================================ */
+(function init() {
+  const p = Store.state.profile;
+  TTS.setPrefs({ voiceURI: p.voice, rate: p.rate || 1 });
+  renderToday();
+  if (!p.level) {
+    setTimeout(() => Toast('先做一次校准测试，只要 10 分钟'), 600);
+  } else {
+    $('#ring1').classList.add('open');
+  }
+  window.addEventListener('beforeunload', () => { TTS.stop(); Rec.cancel(); });
+})();

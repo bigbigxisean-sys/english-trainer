@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>英语听说训练系统 · Listen & Speak Trainer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ctext x='50' y='68' font-size='54' text-anchor='middle' fill='white'%3E%E2%97%8F%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+
+<header>
+  <div class="container">
+    <div class="logo">
+      <div class="logo-icon">🎧</div>
+      <div>
+        <div>英语听说训练系统</div>
+        <div class="logo-sub">LISTEN · SHADOW · SPEAK</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <div class="streak-chip" id="streakChip">🔥 0 天</div>
+      <button class="btn btn-outline btn-sm" id="btnExportTop">导出</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+
+  <nav class="tabs" id="mainTabs">
+    <button class="tab active" data-tab="today">今日训练</button>
+    <button class="tab" data-tab="progress">成长曲线</button>
+    <button class="tab" data-tab="review">复习</button>
+    <button class="tab" data-tab="library">材料库</button>
+    <button class="tab" data-tab="settings">设置</button>
+  </nav>
+
+  <!-- ==================== 今日训练 ==================== -->
+  <section class="tab-content active" id="tab-today">
+
+    <!-- 校准测试入口 -->
+    <div id="placementGate" class="card hide">
+      <div class="card-title">🎯 先做一次 10 分钟校准测试</div>
+      <p class="card-sub mt6">系统会播放 12 句由易到难的英语，你听写下来。根据你的实际正确率，自动定级并配好每日训练量——不靠自评，靠数据。</p>
+      <div class="row mt16">
+        <button class="btn btn-primary btn-lg" id="btnStartPlacement">开始校准测试</button>
+        <span class="xs sec">共 12 句 · 每句最多听 3 遍</span>
+      </div>
+    </div>
+
+    <!-- 今日计划 -->
+    <div id="planBanner" class="plan-banner hide">
+      <div class="kicker" id="planKicker">TODAY</div>
+      <h2 id="planTitle">今日训练</h2>
+      <p id="planDesc">按四环顺序完成，全部做完约 45 分钟。</p>
+      <div class="plan-stats">
+        <div><span>当前级别</span><b id="planLevel">—</b></div>
+        <div><span>目标语速</span><b id="planWpm">—</b></div>
+        <div><span>今日进度</span><b id="planProgress">0 / 4</b></div>
+        <div><span>连续天数</span><b id="planStreak">0</b></div>
+      </div>
+    </div>
+
+    <!-- 材料 -->
+    <div class="card" id="materialCard">
+      <div class="between">
+        <div>
+          <div class="card-title">📄 今日材料 <span class="badge badge-blue" id="matLevel">B1</span></div>
+          <div class="card-sub" id="matTitle">—</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btnSwapMaterial">换一段</button>
+      </div>
+      <div class="mat-meta mt10" id="matMeta"></div>
+      <div class="mat-box hide" id="matTextWrap">
+        <div class="mat-text" id="matText"></div>
+      </div>
+      <div class="xs sec mt10" id="matHint"></div>
+    </div>
+
+    <!-- 环 1 -->
+    <div class="card ring r1" id="ring1">
+      <div class="ring-head" data-ring="1">
+        <div class="ring-num">1</div>
+        <div>
+          <div class="ring-title">感知 · 听写订正</div>
+          <div class="ring-tag">10 分钟 · 抓连读、弱读、词尾</div>
+        </div>
+        <div class="ring-meta"><span class="badge badge-gray" id="r1Status">未完成</span><span class="chev">▸</span></div>
+      </div>
+      <div class="ring-body">
+        <p class="xs sec mb10">逐句播放，写出你听到的。每句最多听 3 遍——听不出就留空，别猜。听完再提交。</p>
+        <div id="r1Sentences" class="loop-list mb10"></div>
+        <div class="player">
+          <button class="btn btn-outline btn-sm" id="r1PlayAll">▶ 整段连播</button>
+          <div class="speed-group" id="r1Speed">
+            <button class="speed-btn" data-rate="0.8">0.8×</button>
+            <button class="speed-btn active" data-rate="1">1×</button>
+            <button class="speed-btn" data-rate="1.15">1.15×</button>
+          </div>
+          <span class="play-count" id="r1Count"></span>
+        </div>
+        <textarea id="r1Input" rows="4" placeholder="在这里写你听到的内容（可只写听出来的部分）"></textarea>
+        <div class="row mt10">
+          <button class="btn btn-primary" id="r1Submit">提交对照</button>
+          <button class="btn btn-ghost btn-sm" id="r1Peek">看文本（放弃本环）</button>
+        </div>
+        <div id="r1Result" class="hide mt16">
+          <div class="result-grid" id="r1Stats"></div>
+          <div class="xs sec mb10">错处按类型标记（自动推测，可改）：</div>
+          <div class="miss-list" id="r1Miss"></div>
+          <div class="mt16">
+            <div class="xs sec mb10">本段重点：<span id="r1Focus"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 环 2 -->
+    <div class="card ring r2 locked" id="ring2">
+      <div class="ring-head" data-ring="2">
+        <div class="ring-num">2</div>
+        <div>
+          <div class="ring-title">跟读 · 影子五遍</div>
+          <div class="ring-tag">15 分钟 · 打韵律和流利度</div>
+        </div>
+        <div class="ring-meta"><span class="badge badge-gray" id="r2Status">未完成</span><span class="chev">▸</span></div>
+      </div>
+      <div class="ring-body">
+        <p class="xs sec mb10">顺序不能跳。第 5 遍只挑 2 处差异，挑多了会崩。</p>
+        <div id="r2Loops" class="loop-list"></div>
+        <div class="divider"></div>
+        <div class="row">
+          <button class="btn btn-purple btn-sm" id="r2Rec">● 开始录音（第 4 遍）</button>
+          <span class="xs sec" id="r2RecHint"></span>
+        </div>
+        <audio id="r2Audio" controls class="hide"></audio>
+        <div class="form-group mt16">
+          <label>回听对比：我只挑这 2 处差异</label>
+          <textarea id="r2Notes" rows="2" placeholder="例：① their 的 th 我发成了 d；② 句尾 -ed 没出声"></textarea>
+        </div>
+        <button class="btn btn-green" id="r2Done">完成本环</button>
+      </div>
+    </div>
+
+    <!-- 环 3 -->
+    <div class="card ring r3 locked" id="ring3">
+      <div class="ring-head" data-ring="3">
+        <div class="ring-num">3</div>
+        <div>
+          <div class="ring-title">产出 · 4/3/2 复述</div>
+          <div class="ring-tag">15 分钟 · 减少句中停顿</div>
+        </div>
+        <div class="ring-meta"><span class="badge badge-gray" id="r3Status">未完成</span><span class="chev">▸</span></div>
+      </div>
+      <div class="ring-body">
+        <p class="xs sec mb10">用刚才那段的内容，讲三遍：2 分钟 → 1.5 分钟 → 1 分钟。不要求说得漂亮，只要求停顿变少。</p>
+        <div class="row mb10">
+          <button class="btn btn-orange" id="r3Start">▶ 第 1 遍（2 分钟）</button>
+          <button class="btn btn-outline btn-sm hide" id="r3Stop">■ 结束这一遍</button>
+          <div class="timer" id="r3Timer">2:00</div>
+        </div>
+        <audio id="r3Audio" controls class="hide"></audio>
+        <div class="form-row mt16">
+          <div class="form-group">
+            <label>说出的词数（自动识别失败时手填）</label>
+            <input type="number" id="r3Words" placeholder="例：180" min="0">
+          </div>
+          <div class="form-group">
+            <label>超过 2 秒的停顿次数</label>
+            <input type="number" id="r3Pauses" placeholder="例：4" min="0">
+          </div>
+        </div>
+        <div class="form-hint" id="r3WpmHint">WPM = 词数 ÷ 分钟数，自动计算。</div>
+        <button class="btn btn-green mt16" id="r3Done">完成本环</button>
+      </div>
+    </div>
+
+    <!-- 环 4 -->
+    <div class="card ring r4 locked" id="ring4">
+      <div class="ring-head" data-ring="4">
+        <div class="ring-num">4</div>
+        <div>
+          <div class="ring-title">泛听 · 只求量</div>
+          <div class="ring-tag">不计入核心 45 分钟</div>
+        </div>
+        <div class="ring-meta"><span class="badge badge-gray" id="r4Status">未完成</span><span class="chev">▸</span></div>
+      </div>
+      <div class="ring-body">
+        <p class="xs sec mb10">走路、开车、洗碗时听，能懂 9 成就行。不求全懂，作用是词汇复现。</p>
+        <div class="row">
+          <button class="btn btn-primary btn-sm" id="r4Start">▶ 计时开始</button>
+          <button class="btn btn-outline btn-sm hide" id="r4Stop">■ 结束</button>
+          <div class="timer" id="r4Timer">0:00</div>
+          <input type="number" id="r4Minutes" class="hide" style="max-width:90px" placeholder="分钟">
+        </div>
+        <button class="btn btn-green btn-sm mt16" id="r4Done">记录本次泛听</button>
+      </div>
+    </div>
+
+    <div class="card" id="finishCard">
+      <div class="between">
+        <div>
+          <div class="card-title">✅ 收工</div>
+          <div class="card-sub" id="finishHint">完成环 1 即可计入打卡；环 2–3 决定进步速度。</div>
+        </div>
+        <button class="btn btn-primary btn-lg" id="btnFinishDay">完成今日训练</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 成长曲线 ==================== -->
+  <section class="tab-content" id="tab-progress">
+    <div class="dash-grid" id="kpiGrid"></div>
+    <div id="charts"></div>
+    <div class="chart-wrap">
+      <div class="chart-head">
+        <h3>打卡热力图（近 12 周）</h3>
+        <div class="legend" id="heatMeta"></div>
+      </div>
+      <div class="heat" id="heatmap"></div>
+      <div class="heat-legend">
+        少 <i style="background:#eef0f3"></i><i style="background:#c7ddfb"></i><i style="background:#93bbf7"></i><i style="background:#5b93ee"></i><i style="background:#2563eb"></i> 多
+      </div>
+    </div>
+
+    <div class="section-head"><h2>月度评估</h2><span class="hint">同一题目重复录，才能看出真实进步</span></div>
+    <div class="card" id="assessCard">
+      <div id="assessBody"></div>
+    </div>
+
+    <div class="section-head"><h2>训练记录</h2><span class="hint" id="historyCount"></span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>材料</th><th>听写</th><th>WPM</th><th>停顿</th><th>时长</th></tr></thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== 复习 ==================== -->
+  <section class="tab-content" id="tab-review">
+    <div class="dash-grid" id="reviewKpi"></div>
+
+    <div class="card" id="flashCard">
+      <div class="between mb10">
+        <div class="card-title">🗂 今日复习 <span class="badge badge-purple" id="dueCount">0</span></div>
+        <span class="xs sec" id="nextDueHint"></span>
+      </div>
+      <div id="flashArea"></div>
+    </div>
+
+    <div class="section-head"><h2>错因分布</h2><span class="hint">决定下一阶段该重点练什么</span></div>
+    <div class="chart-wrap"><div id="errorChart"></div></div>
+
+    <div class="section-head"><h2>语音规则速查</h2></div>
+    <div class="card" id="phonRules"></div>
+  </section>
+
+  <!-- ==================== 材料库 ==================== -->
+  <section class="tab-content" id="tab-library">
+    <div class="card">
+      <div class="card-title">➕ 添加材料</div>
+      <p class="card-sub mt6 mb10">贴一段 40–120 词的英文（配任意音频网址可选）。选材标准：第一遍能懂 80–90%。</p>
+      <div class="form-row">
+        <div class="form-group"><label>标题</label><input type="text" id="libTitle" placeholder="例：A Delayed Flight"></div>
+        <div class="form-group"><label>级别</label>
+          <select id="libLevel"><option>A2</option><option>B1</option><option selected>B2</option><option>C1</option></select>
+        </div>
+      </div>
+      <div class="form-group"><label>正文</label><textarea id="libText" rows="4" placeholder="Paste the English text here..."></textarea></div>
+      <button class="btn btn-primary" id="libAdd">保存到材料库</button>
+    </div>
+
+    <div class="section-head"><h2>我的材料</h2><span class="hint" id="libCount"></span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>标题</th><th>级别</th><th>词数</th><th>用过</th><th>最近</th><th></th></tr></thead>
+        <tbody id="libBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== 设置 ==================== -->
+  <section class="tab-content" id="tab-settings">
+    <div class="card">
+      <div class="card-title">🎚 级别与节奏</div>
+      <div class="form-row mt10">
+        <div class="form-group"><label>当前级别</label>
+          <select id="setLevel"><option>A2</option><option>B1</option><option>B2</option><option>C1</option></select>
+        </div>
+        <div class="form-group"><label>每日核心时长（分钟）</label><input type="number" id="setMinutes" min="10" max="120"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>语音（TTS）</label><select id="setVoice"></select></div>
+        <div class="form-group"><label>语速</label>
+          <select id="setRate">
+            <option value="0.85">0.85× 慢</option>
+            <option value="1">1.0× 正常</option>
+            <option value="1.1">1.1× 稍快</option>
+            <option value="1.2">1.2× 快</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group"><label>每日复习卡片数</label><input type="number" id="setCards" min="4" max="30"></div>
+      <div class="row">
+        <button class="btn btn-primary" id="setSave">保存设置</button>
+        <button class="btn btn-outline btn-sm" id="btnRetake">重做校准测试</button>
+      </div>
+      <div class="form-hint" id="placementInfo"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">💾 数据</div>
+      <p class="card-sub mt6 mb10">数据存在本机浏览器。换设备或清缓存前，务必先导出。</p>
+      <div class="row">
+        <button class="btn btn-outline" id="btnExport">导出 JSON</button>
+        <button class="btn btn-outline" id="btnImport">导入 JSON</button>
+        <input type="file" id="fileImport" accept="application/json" class="hide">
+        <button class="btn btn-red btn-sm" id="btnReset">清空所有数据</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📖 方法与依据</div>
+      <p class="card-sub mt6">这套流程来自二语习得实证研究，不是经验谈：</p>
+      <ul class="small mt10" style="padding-left:18px;color:var(--secondary);line-height:1.9">
+        <li><b>HVPT（多说话人语音训练）</b> 元分析 g = 0.77；效果会随时间衰减，所以必须每天重复。</li>
+        <li><b>发音教学</b> 元分析 d = 0.80，且感知训练可迁移到产出。</li>
+        <li><b>中国学习者听力</b> 的主要预测因子是弱读/连读式的感知能力（Wong, 2017）。</li>
+        <li><b>影子跟读</b> 系统综述（44 项研究）：对可懂度、流利度、韵律有支持。</li>
+        <li><b>4/3/2 重复任务</b>：主要减少句中与句末停顿（de Jong &amp; Perfetti, 2011）。</li>
+        <li><b>词汇覆盖</b>：口语 98% 覆盖约需 6000–7000 词族（Nation, 2006）。</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<!-- 通用弹层 -->
+<div class="modal-overlay" id="overlay">
+  <div class="modal" id="modal"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/js/content.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/audio.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
