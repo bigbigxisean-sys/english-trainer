@@ -900,7 +900,7 @@ $('#libAdd').addEventListener('click', () => {
 function renderSettings() {
   const p = Store.state.profile;
   const sc = Sync.cfg;
-  if ($('#syncUrl')) $('#syncUrl').value = sc.url || '';
+  if ($('#syncUrl') && !$('#syncUrl').value) $('#syncUrl').value = sc.url || Sync.defaultUrl;
   if ($('#syncKey')) $('#syncKey').value = sc.key || '';
   if ($('#syncMsg')) {
     $('#syncMsg').textContent = Sync.configured()

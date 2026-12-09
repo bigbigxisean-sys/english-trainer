@@ -3,6 +3,7 @@
    ============================================================ */
 const Sync = (function () {
   const CFG_KEY = 'eng_sync_cfg';
+  const DEFAULT_URL = 'https://investment-system-api.onrender.com/api/eng';
   let cfg = { url: '', key: '', version: 0, lastAt: null };
   try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) {}
 
@@ -239,6 +240,7 @@ const Sync = (function () {
     get cfg() { return cfg; },
     get ready() { return configured(); },
     configured, run, onLocalChange, connect, disconnect, test,
-    merge, paint: () => paint()
+    merge, paint: () => paint(),
+    get defaultUrl() { return DEFAULT_URL; }
   };
 })();
