@@ -907,7 +907,7 @@ function renderSettings() {
       ? '已连接 · 版本 ' + (sc.version || 0) + (sc.lastAt ? ' · 上次 ' + new Date(sc.lastAt).toLocaleString('zh-CN') : '')
       : '未连接。数据只在本机。录音文件不参与同步。';
   }
-  if (p.level) $('#setLevel').value = p.level;
+  $('#setLevel').value = p.level || '';
   $('#setMinutes').value = p.minutes;
   $('#setCards').value = p.dailyCards;
   $('#setRate').value = String(p.rate);
@@ -926,7 +926,7 @@ function renderSettings() {
 
 $('#setSave').addEventListener('click', () => {
   const p = Store.state.profile;
-  p.level = $('#setLevel').value;
+  p.level = $('#setLevel').value || p.level || null;
   p.minutes = Number($('#setMinutes').value) || 45;
   p.dailyCards = Number($('#setCards').value) || 8;
   p.rate = Number($('#setRate').value) || 1;
