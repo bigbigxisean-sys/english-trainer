@@ -899,6 +899,14 @@ $('#libAdd').addEventListener('click', () => {
    ============================================================ */
 function renderSettings() {
   const p = Store.state.profile;
+  const sc = Sync.cfg;
+  if ($('#syncUrl')) $('#syncUrl').value = sc.url || '';
+  if ($('#syncKey')) $('#syncKey').value = sc.key || '';
+  if ($('#syncMsg')) {
+    $('#syncMsg').textContent = Sync.configured()
+      ? '已连接 · 版本 ' + (sc.version || 0) + (sc.lastAt ? ' · 上次 ' + new Date(sc.lastAt).toLocaleString('zh-CN') : '')
+      : '未连接。数据只在本机。录音文件不参与同步。';
+  }
   if (p.level) $('#setLevel').value = p.level;
   $('#setMinutes').value = p.minutes;
   $('#setCards').value = p.dailyCards;
@@ -928,6 +936,46 @@ $('#setSave').addEventListener('click', () => {
   renderToday(); Toast('设置已保存');
 });
 
+/* ---------- 云端同步 ---------- */
+if ($('#syncSave')) {
+  $('#syncSave').addEventListener('click', async () => {
+    const url = $('#syncUrl').value.trim();
+    const key = $('#syncKey').value.trim();
+    if (!url || !key) { Toast('地址和密钥都要填'); return; }
+    $('#syncMsg').textContent = '连接中…';
+    try {
+      const h = await Sync.test(url, key);
+      $('#syncMsg').textContent = `服务器正常（${h.storage}）· 开始同步…`;
+      await Sync.connect(url, key);
+      $('#syncMsg').textContent = Sync.status === 'ok' ? '已连接并同步完成' : '已连接，但同步未成功，检查密钥';
+      Toast(Sync.status === 'ok' ? '同步成功' : '已保存设置');
+      renderToday(); renderSettings();
+    } catch (e) {
+      $('#syncMsg').textContent = '连接失败：' + (e.message || '地址或密钥不对');
+      Toast('连接失败');
+    }
+  });
+
+  $('#syncNow').addEventListener('click', async () => {
+    if (!Sync.configured()) { Toast('先填地址和密钥'); return; }
+    $('#syncMsg').textContent = '同步中…';
+    await Sync.run();
+    $('#syncMsg').textContent = Sync.status === 'ok' ? '同步完成' : '同步失败';
+    renderSettings(); renderToday();
+  });
+
+  $('#syncOff').addEventListener('click', () => {
+    Sync.disconnect();
+    $('#syncMsg').textContent = '已断开。数据只在本机。';
+    Toast('已断开同步');
+  });
+
+  $('#syncChip').addEventListener('click', () => {
+    switchTab('settings');
+    setTimeout(() => $('#syncCard').scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
+  });
+}
+
 $('#btnExport').addEventListener('click', () => Store.exportJSON());
 $('#btnExportTop').addEventListener('click', () => Store.exportJSON());
 $('#btnImport').addEventListener('click', () => $('#fileImport').click());
@@ -947,6 +995,21 @@ $('#btnReset').addEventListener('click', () => {
 });
 
 /* ============================================================
+   同步回调
+   ============================================================ */
+window.rerenderAfterSync = function () {
+  renderToday();
+  const active = document.querySelector('#mainTabs .tab.active');
+  const tab = active ? active.dataset.tab : 'today';
+  if (tab === 'progress') renderProgress();
+  if (tab === 'review') renderReview();
+  if (tab === 'library') renderLibrary();
+  if (tab === 'settings') renderSettings();
+  $('#streakChip').textContent = '🔥 ' + Store.streak() + ' 天';
+  Sync.paint();
+};
+
+/* ============================================================
    启动
    ============================================================ */
 (function init() {
@@ -958,5 +1021,8 @@ $('#btnReset').addEventListener('click', () => {
   } else {
     $('#ring1').classList.add('open');
   }
+  Sync.paint();
+  if (Sync.configured()) setTimeout(() => Sync.run(), 700);
+  window.addEventListener('online', () => { if (Sync.configured()) Sync.run(); });
   window.addEventListener('beforeunload', () => { TTS.stop(); Rec.cancel(); });
 })();

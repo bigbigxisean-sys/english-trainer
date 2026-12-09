@@ -38,7 +38,8 @@ const Store = (function () {
         id: 'c' + i, front: c.front, back: c.back, ex: c.ex, tag: c.tag,
         ef: 2.5, interval: 0, reps: 0, due: today(), lapses: 0
       })),
-      assessments: []
+      assessments: [],
+      meta: { updatedAt: 0 }
     };
   }
 
@@ -50,8 +51,19 @@ const Store = (function () {
   } catch (e) { state = blank(); }
 
   function save() {
+    state.meta = state.meta || {};
+    state.meta.updatedAt = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
-    catch (e) { console.warn('保存失败', e); Toast && Toast('本地存储写入失败，请导出备份'); }
+    catch (e) { console.warn('保存失败', e); }
+    if (typeof Sync !== 'undefined') Sync.onLocalChange();
+  }
+
+  /* 用远端合并结果整体替换本地（不触发上传） */
+  function replaceState(obj) {
+    if (!obj || !obj.profile) return false;
+    state = obj;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    return true;
   }
 
   /* ---------- 文本工具 ---------- */
@@ -244,7 +256,7 @@ const Store = (function () {
 
   return {
     get state() { return state; },
-    save, blank, reset,
+    save, blank, reset, replaceState,
     today, addDays, daysBetween, ymd,
     norm, words, diff,
     pickMaterial, ensureSession, patchSession, sessionOf, bumpMaterial,

@@ -22,6 +22,7 @@
       </div>
     </div>
     <div class="header-actions">
+      <div class="sync-chip" id="syncChip" title="云端同步"><span class="dot dot-off"></span><span class="txt">未配置</span></div>
       <div class="streak-chip" id="streakChip">🔥 0 天</div>
       <button class="btn btn-outline btn-sm" id="btnExportTop">导出</button>
     </div>
@@ -312,6 +313,19 @@
       <div class="form-hint" id="placementInfo"></div>
     </div>
 
+    <div class="card" id="syncCard">
+      <div class="card-title">☁️ 云端同步</div>
+      <p class="card-sub mt6 mb10">填一次服务器地址和密钥，之后任何手机/电脑打开都读同一份进度。不填也能用，只是各设备独立。</p>
+      <div class="form-group"><label>服务器地址</label><input type="text" id="syncUrl" placeholder="https://english-trainer-api.onrender.com"></div>
+      <div class="form-group"><label>同步密钥</label><input type="text" id="syncKey" placeholder="和后端环境变量 SYNC_KEY 一致"></div>
+      <div class="row">
+        <button class="btn btn-primary btn-sm" id="syncSave">连接并同步</button>
+        <button class="btn btn-outline btn-sm" id="syncNow">立即同步</button>
+        <button class="btn btn-ghost btn-sm" id="syncOff">断开</button>
+      </div>
+      <div class="form-hint" id="syncMsg">未连接。数据只在本机。</div>
+    </div>
+
     <div class="card">
       <div class="card-title">💾 数据</div>
       <p class="card-sub mt6 mb10">数据存在本机浏览器。换设备或清缓存前，务必先导出。</p>
@@ -347,6 +361,7 @@
 <script src="assets/js/content.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/audio.js"></script>
+<script src="assets/js/sync.js"></script>
 <script src="assets/js/app.js"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
