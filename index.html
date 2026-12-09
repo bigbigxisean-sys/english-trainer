@@ -316,14 +316,14 @@
     <div class="card" id="syncCard">
       <div class="card-title">☁️ 云端同步</div>
       <p class="card-sub mt6 mb10">填一次服务器地址和密钥，之后任何手机/电脑打开都读同一份进度。不填也能用，只是各设备独立。</p>
-      <div class="form-group"><label>服务器地址</label><input type="text" id="syncUrl" placeholder="https://english-trainer-api.onrender.com"></div>
+      <div class="form-group"><label>服务器地址（填到接口前缀）</label><input type="text" id="syncUrl" placeholder="https://investment-system-api.onrender.com/api/eng"></div>
       <div class="form-group"><label>同步密钥</label><input type="text" id="syncKey" placeholder="和后端环境变量 SYNC_KEY 一致"></div>
       <div class="row">
         <button class="btn btn-primary btn-sm" id="syncSave">连接并同步</button>
         <button class="btn btn-outline btn-sm" id="syncNow">立即同步</button>
         <button class="btn btn-ghost btn-sm" id="syncOff">断开</button>
       </div>
-      <div class="form-hint" id="syncMsg">未连接。数据只在本机。</div>
+      <div class="form-hint" id="syncMsg">未连接。数据只在本机。地址填到 <code>/api/eng</code>（投资后端）或 <code>/api</code>（独立部署）为止。</div>
     </div>
 
     <div class="card">

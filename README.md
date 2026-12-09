@@ -88,7 +88,16 @@ cd server && npm install
 SYNC_KEY=testkey PORT=3001 node server.js   # 本地开发用 SQLite
 ```
 
-前端「设置 → 云端同步」填地址和密钥即可。部署到 Render + Neon 的步骤见 [server/README.md](server/README.md)。
+前端「设置 → 云端同步」填**地址（填到接口前缀为止）和密钥**即可：
+
+| 部署方式 | 地址填什么 |
+|---|---|
+| 独立部署（本仓库 `server/`） | `https://<你的服务>.onrender.com/api` |
+| 挂在已有后端上（`/api/eng` 路由） | `https://<已有服务>.onrender.com/api/eng` |
+
+同步密钥自己定一个 8 位以上的长串，**每台设备填同一个**。密钥只以 SHA-256 哈希形式落到库里，不同密钥各自一份数据，互不影响。
+
+部署到 Render + Neon 的步骤见 [server/README.md](server/README.md)。
 
 **合并规则**（两台设备都改过时）：
 

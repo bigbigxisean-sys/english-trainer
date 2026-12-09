@@ -119,7 +119,7 @@ const Sync = (function () {
   }
 
   async function push(data, base) {
-    const res = await request('PUT', '/api/state', { data, baseVersion: base });
+    const res = await request('PUT', '/state', { data, baseVersion: base });
     if (res.status === 409) {
       const j = await res.json();
       return { conflict: true, version: j.version, data: j.data };
@@ -135,7 +135,7 @@ const Sync = (function () {
     running = true;
     setStatus('syncing');
     try {
-      const res = await request('GET', '/api/state');
+      const res = await request('GET', '/state');
 
       /* 远端为空：把本地推上去 */
       if (res.status === 204) {
@@ -224,8 +224,11 @@ const Sync = (function () {
     setStatus('off');
   }
   function test(url, key) {
-    return fetch(normUrl(url) + '/api/health', { headers: { 'X-Sync-Key': (key || '').trim() } })
-      .then(r => r.json()).then(j => {
+    return fetch(normUrl(url) + '/ping', { headers: { 'X-Sync-Key': (key || '').trim() } })
+      .then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(j => {
         if (!j.ok) throw new Error(j.error || '服务异常');
         return j;
       });

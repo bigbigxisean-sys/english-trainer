@@ -145,6 +145,10 @@ function initSqlite() {
     );
   });
 
+  app.get('/api/ping', (req, res) => {
+    res.json({ ok: true, service: 'eng-sync', storage: store.kind });
+  });
+
   app.get('/api/health', async (req, res) => {
     try {
       const row = await store.read();
