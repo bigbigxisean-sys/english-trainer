@@ -99,9 +99,18 @@ const Store = (function () {
     return { ops, total: m, hit, accuracy: Math.round(hit / total * 100) };
   }
 
-  /* ---------- 材料选择 ---------- */
+  /* ---------- 材料选择：错因优先 ---------- */
   function levelMaterials(level) {
     return state.materials.filter(m => m.level === level);
+  }
+  /* 错因 → 材料 focus 里会出现的关键字 */
+  const FOCUS_KEY = { '弱读': ['弱读'], '连读': ['连读'], '词尾': ['词尾'], '数字': ['数字'] };
+  /* 主导错因：样本够（默认 3 次）且能对应到材料重点时才返回 */
+  function dominantTag(min) {
+    const es = errorStats();
+    let best = null, n = 0;
+    Object.keys(es).forEach(k => { if (es[k] > n) { n = es[k]; best = k; } });
+    return (n >= (min || 3) && best && FOCUS_KEY[best]) ? best : null;
   }
   function pickMaterial(level) {
     const pool = levelMaterials(level);
@@ -109,7 +118,13 @@ const Store = (function () {
     const recent = state.sessions.slice(-8).map(s => s.materialId);
     const fresh = pool.filter(m => !recent.includes(m.id));
     const list = fresh.length ? fresh : pool;
-    list.sort((x, y) => (x.uses - y.uses) || String(x.lastUsed || '').localeCompare(String(y.lastUsed || '')));
+    const dom = dominantTag();
+    const hit = m => (dom && FOCUS_KEY[dom].some(k => String(m.focus || '').includes(k))) ? 1 : 0;
+    list.sort((x, y) =>
+      (hit(y) - hit(x)) ||
+      (x.uses - y.uses) ||
+      String(x.lastUsed || '').localeCompare(String(y.lastUsed || ''))
+    );
     return list[0];
   }
 
@@ -259,7 +274,7 @@ const Store = (function () {
     save, blank, reset, replaceState,
     today, addDays, daysBetween, ymd,
     norm, words, diff,
-    pickMaterial, ensureSession, patchSession, sessionOf, bumpMaterial,
+    pickMaterial, dominantTag, ensureSession, patchSession, sessionOf, bumpMaterial,
     completedRings, dayQualified, streak, longestStreak,
     grade, dueCards, nextDue,
     series, rolling, avgLast, errorStats, totals,

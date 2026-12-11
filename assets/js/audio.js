@@ -187,5 +187,55 @@ const AudioDB = (function () {
       rq.onerror = () => rej(rq.error);
     });
   }
-  return { put, get };
+  async function del(key) {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+    });
+  }
+  return { put, get, del };
+})();
+
+/* ---------- 真实音频：引用解析 + A–B 循环 ---------- */
+const Clip = (function () {
+  /* 材料.audio 支持两种写法：
+     - https://…/clip.mp3     任意可直链的音频网址（跨设备可用）
+     - idb:clip-<materialId>  本机上传的文件，存在 IndexedDB（不参与云同步） */
+  function ref(mat) {
+    if (!mat || !mat.audio) return null;
+    const v = String(mat.audio).trim();
+    if (!v) return null;
+    if (v.startsWith('idb:')) return { kind: 'idb', key: v.slice(4), name: mat.audioName || '本机音频' };
+    return { kind: 'url', src: v, name: mat.audioName || v.split('/').pop().split('?')[0] };
+  }
+
+  async function srcFor(mat) {
+    const r = ref(mat);
+    if (!r) return null;
+    if (r.kind === 'url') return { src: r.src, name: r.name };
+    try {
+      const blob = await AudioDB.get(r.key);
+      if (!blob) return { missing: true, name: r.name };
+      return { src: URL.createObjectURL(blob), name: r.name };
+    } catch (e) {
+      return { missing: true, name: r.name };
+    }
+  }
+
+  function fmt(sec) {
+    if (!isFinite(sec) || sec < 0) return '0:00';
+    const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ':' + String(s).padStart(2, '0');
+  }
+
+  /* 存上传的文件，返回可写进材料的引用串 */
+  async function saveFile(matId, file) {
+    const key = 'clip-' + matId;
+    await AudioDB.put(key, file);
+    return 'idb:' + key;
+  }
+
+  return { ref, srcFor, fmt, saveFile };
 })();

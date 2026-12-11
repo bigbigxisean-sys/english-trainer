@@ -93,6 +93,31 @@
       </div>
       <div class="ring-body">
         <p class="xs sec mb10">逐句播放，写出你听到的。每句最多听 3 遍——听不出就留空，别猜。听完再提交。</p>
+
+        <!-- 原声（材料挂了真实音频才显示） -->
+        <div class="clipbar hide" id="r1ClipBar">
+          <div class="clip-head"><span class="clip-label">🎙 原声</span><span class="xs sec" id="r1ClipName"></span></div>
+          <div class="clip-row">
+            <button class="btn btn-primary btn-sm" id="r1ClipPlay">▶ 播放原声</button>
+            <span class="mono xs sec" id="r1ClipTime">0:00 / 0:00</span>
+            <div class="speed-group" id="r1ClipSpeed">
+              <button class="speed-btn" data-rate="0.75">0.75×</button>
+              <button class="speed-btn active" data-rate="1">1×</button>
+              <button class="speed-btn" data-rate="1.2">1.2×</button>
+            </div>
+          </div>
+          <input type="range" class="clip-seek" id="r1ClipSeek" min="0" max="100" value="0" step="1" aria-label="音频进度">
+          <div class="clip-row">
+            <button class="btn btn-outline btn-sm" id="r1ClipA">标 A</button>
+            <button class="btn btn-outline btn-sm" id="r1ClipB">标 B</button>
+            <button class="btn btn-outline btn-sm" id="r1ClipLoop">↻ 循环 A–B</button>
+            <button class="btn btn-ghost btn-sm" id="r1ClipClear">清除</button>
+            <span class="xs sec" id="r1ClipAB">未标记 A/B</span>
+          </div>
+          <audio id="r1ClipAudio" preload="metadata" class="hide"></audio>
+        </div>
+        <div class="xs sec mb10" id="r1AudioNote"></div>
+
         <div id="r1Sentences" class="loop-list mb10"></div>
         <div class="player">
           <button class="btn btn-outline btn-sm" id="r1PlayAll">▶ 整段连播</button>
@@ -133,6 +158,30 @@
         <p class="xs sec mb10">顺序不能跳。第 5 遍只挑 2 处差异，挑多了会崩。</p>
         <div id="r2Loops" class="loop-list"></div>
         <div class="divider"></div>
+
+        <!-- 原声（跟读必须跟原声，不要跟 TTS） -->
+        <div class="clipbar hide" id="r2ClipBar">
+          <div class="clip-head"><span class="clip-label">🎙 跟读用原声</span><span class="xs sec" id="r2ClipName"></span></div>
+          <div class="clip-row">
+            <button class="btn btn-primary btn-sm" id="r2ClipPlay">▶ 播放原声</button>
+            <span class="mono xs sec" id="r2ClipTime">0:00 / 0:00</span>
+            <div class="speed-group" id="r2ClipSpeed">
+              <button class="speed-btn" data-rate="0.75">0.75×</button>
+              <button class="speed-btn active" data-rate="1">1×</button>
+              <button class="speed-btn" data-rate="1.2">1.2×</button>
+            </div>
+          </div>
+          <input type="range" class="clip-seek" id="r2ClipSeek" min="0" max="100" value="0" step="1" aria-label="音频进度">
+          <div class="clip-row">
+            <button class="btn btn-outline btn-sm" id="r2ClipA">标 A</button>
+            <button class="btn btn-outline btn-sm" id="r2ClipB">标 B</button>
+            <button class="btn btn-outline btn-sm" id="r2ClipLoop">↻ 循环 A–B</button>
+            <button class="btn btn-ghost btn-sm" id="r2ClipClear">清除</button>
+            <span class="xs sec" id="r2ClipAB">未标记 A/B</span>
+          </div>
+          <audio id="r2ClipAudio" preload="metadata" class="hide"></audio>
+        </div>
+
         <div class="row">
           <button class="btn btn-purple btn-sm" id="r2Rec">● 开始录音（第 4 遍）</button>
           <span class="xs sec" id="r2RecHint"></span>
@@ -166,7 +215,7 @@
         <audio id="r3Audio" controls class="hide"></audio>
         <div class="form-row mt16">
           <div class="form-group">
-            <label>说出的词数（自动识别失败时手填）</label>
+            <label>说出的词数（手数一次，误差约 ±10%）</label>
             <input type="number" id="r3Words" placeholder="例：180" min="0">
           </div>
           <div class="form-group">
@@ -174,7 +223,7 @@
             <input type="number" id="r3Pauses" placeholder="例：4" min="0">
           </div>
         </div>
-        <div class="form-hint" id="r3WpmHint">WPM = 词数 ÷ 分钟数，自动计算。</div>
+        <div class="form-hint" id="r3WpmHint">WPM = 词数 ÷ 分钟数。浏览器语音识别走 Google 服务，国内一般不可用（会报 network），词数需手数——只看趋势，不比绝对值。</div>
         <button class="btn btn-green mt16" id="r3Done">完成本环</button>
       </div>
     </div>
@@ -264,7 +313,7 @@
   <section class="tab-content" id="tab-library">
     <div class="card">
       <div class="card-title">➕ 添加材料</div>
-      <p class="card-sub mt6 mb10">贴一段 40–120 词的英文（配任意音频网址可选）。选材标准：第一遍能懂 80–90%。</p>
+      <p class="card-sub mt6 mb10">贴一段 40–120 词的英文，配上这段录音的原声（网址或本机文件）。选材标准：第一遍能懂 80–90%。</p>
       <div class="form-row">
         <div class="form-group"><label>标题</label><input type="text" id="libTitle" placeholder="例：A Delayed Flight"></div>
         <div class="form-group"><label>级别</label>
@@ -272,13 +321,18 @@
         </div>
       </div>
       <div class="form-group"><label>正文</label><textarea id="libText" rows="4" placeholder="Paste the English text here..."></textarea></div>
+      <div class="form-row">
+        <div class="form-group"><label>原声音频网址（可选）</label><input type="text" id="libAudioUrl" placeholder="https://…/clip.mp3"></div>
+        <div class="form-group"><label>或上传音频文件（存本机）</label><input type="file" id="libAudioFile" accept="audio/*"></div>
+      </div>
+      <div class="form-hint">有原声时，环 1 / 环 2 优先播原声（可标 A–B 循环单句）；TTS 只用来做句子定位。上传的文件存在本机浏览器，不参与云端同步。</div>
       <button class="btn btn-primary" id="libAdd">保存到材料库</button>
     </div>
 
     <div class="section-head"><h2>我的材料</h2><span class="hint" id="libCount"></span></div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>标题</th><th>级别</th><th>词数</th><th>用过</th><th>最近</th><th></th></tr></thead>
+        <thead><tr><th>标题</th><th>级别</th><th>词数</th><th>音频</th><th>用过</th><th>最近</th><th></th></tr></thead>
         <tbody id="libBody"></tbody>
       </table>
     </div>

@@ -1,5 +1,5 @@
 /* Service Worker — 离线可用 + 首屏快 */
-const CACHE = 'eng-trainer-v3';
+const CACHE = 'eng-trainer-v4';
 const CORE = [
   './',
   './index.html',

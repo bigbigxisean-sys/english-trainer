@@ -24,7 +24,7 @@ const RT = {
   r2: { loops: {}, recording: false },
   r3: { round: 0, timer: null, remain: 0, results: [], rec: false, sr: false },
   r4: { timer: null, sec: 0, running: false },
-  review: { deck: [], idx: 0, flipped: false }
+  review: { deck: [], idx: 0, flipped: false, dirMap: {} }
 };
 
 /* ============================================================
@@ -101,6 +101,14 @@ function renderToday() {
 
   renderSentences(mat);
   renderLoops();
+  loadClip(1, mat);
+  loadClip(2, mat);
+  const hasAudio = !!Clip.ref(mat);
+  $('#r1AudioNote').textContent = hasAudio
+    ? '本段有原声：先用原声听，可标 A–B 循环单句；下面的「TTS 复听」只做定位，不是原声。'
+    : '';
+  $('#r1AudioNote').classList.toggle('hide', !hasAudio);
+  if (hasAudio) $('#matHint').textContent = '先别看正文。原声可整段听，也可标 A / B 循环一句反复听。';
   restoreRings(s);
 }
 
@@ -113,15 +121,123 @@ function setRingStatus(n, data) {
   if (card) card.classList.toggle('done', !!data);
 }
 
+/* ---------- 原声播放器（A–B 循环单句）---------- */
+const CLIPS = {};
+function clipEls(p) {
+  return {
+    bar: $('#r' + p + 'ClipBar'),
+    audio: $('#r' + p + 'ClipAudio'),
+    play: $('#r' + p + 'ClipPlay'),
+    time: $('#r' + p + 'ClipTime'),
+    seek: $('#r' + p + 'ClipSeek'),
+    a: $('#r' + p + 'ClipA'),
+    b: $('#r' + p + 'ClipB'),
+    loop: $('#r' + p + 'ClipLoop'),
+    clear: $('#r' + p + 'ClipClear'),
+    ab: $('#r' + p + 'ClipAB'),
+    name: $('#r' + p + 'ClipName'),
+    speeds: $$('#r' + p + 'ClipSpeed .speed-btn')
+  };
+}
+function clipState(p) {
+  if (!CLIPS[p]) CLIPS[p] = { a: null, b: null, loop: false, matId: null, rate: 1, wired: false };
+  return CLIPS[p];
+}
+function paintClip(p) {
+  const u = clipEls(p), s = clipState(p), el = u.audio;
+  if (!u.bar) return;
+  const dur = el.duration || 0;
+  u.play.textContent = el.paused ? '▶ 播放原声' : '⏸ 暂停';
+  u.time.textContent = Clip.fmt(el.currentTime) + ' / ' + Clip.fmt(dur);
+  if (dur && Number(u.seek.max) !== Math.round(dur)) u.seek.max = Math.round(dur);
+  u.seek.value = String(Math.round(el.currentTime || 0));
+  u.ab.textContent = (s.a != null && s.b != null)
+    ? `A ${Clip.fmt(s.a)} – B ${Clip.fmt(s.b)}`
+    : (s.a != null ? `A ${Clip.fmt(s.a)} · B 未标` : '未标记 A/B');
+  u.loop.classList.toggle('active', !!s.loop);
+  u.speeds.forEach(x => x.classList.toggle('active', Number(x.dataset.rate) === s.rate));
+}
+function wireClip(p) {
+  const u = clipEls(p), s = clipState(p);
+  if (!u.bar || s.wired) return;
+  s.wired = true;
+  const el = u.audio;
+  u.play.addEventListener('click', () => {
+    if (!el.getAttribute('src')) { Toast('没有加载到音频'); return; }
+    if (el.paused) el.play().catch(() => Toast('这个音频源放不了，检查网址或重新上传'));
+    else el.pause();
+  });
+  el.addEventListener('play', () => paintClip(p));
+  el.addEventListener('pause', () => paintClip(p));
+  el.addEventListener('loadedmetadata', () => paintClip(p));
+  el.addEventListener('ended', () => paintClip(p));
+  el.addEventListener('timeupdate', () => {
+    if (s.loop && s.a != null && s.b != null && el.currentTime >= s.b) el.currentTime = s.a;
+    paintClip(p);
+  });
+  u.seek.addEventListener('input', () => { el.currentTime = Number(u.seek.value); });
+  u.a.addEventListener('click', () => {
+    s.a = el.currentTime;
+    if (s.b != null && s.b <= s.a) s.b = null;
+    paintClip(p); Toast('A = ' + Clip.fmt(s.a));
+  });
+  u.b.addEventListener('click', () => {
+    if (s.a == null) { Toast('先标 A'); return; }
+    s.b = el.currentTime > s.a ? el.currentTime : Math.min(el.duration || s.a + 5, s.a + 1);
+    paintClip(p); Toast('B = ' + Clip.fmt(s.b));
+  });
+  u.loop.addEventListener('click', () => {
+    if (s.a == null || s.b == null) { Toast('先标 A 和 B 再循环'); return; }
+    s.loop = !s.loop;
+    if (s.loop) { el.currentTime = s.a; if (el.paused) el.play().catch(() => {}); }
+    paintClip(p);
+  });
+  u.clear.addEventListener('click', () => { s.a = s.b = null; s.loop = false; paintClip(p); });
+  u.speeds.forEach(x => x.addEventListener('click', () => {
+    s.rate = Number(x.dataset.rate) || 1;
+    el.playbackRate = s.rate;
+    paintClip(p);
+  }));
+}
+async function loadClip(p, mat) {
+  const u = clipEls(p), s = clipState(p);
+  if (!u.bar) return;
+  wireClip(p);
+  if (!Clip.ref(mat)) {
+    u.bar.classList.add('hide');
+    if (u.audio.getAttribute('src')) u.audio.pause();
+    return;
+  }
+  u.bar.classList.remove('hide');
+  if (s.matId === mat.id) { paintClip(p); return; }
+  s.matId = mat.id; s.a = s.b = null; s.loop = false;
+  u.audio.pause();
+  u.audio.removeAttribute('src');
+  u.play.disabled = true;
+  u.name.textContent = '加载中…';
+  const got = await Clip.srcFor(mat);
+  if (!got || got.missing) {
+    u.name.innerHTML = '<span style="color:var(--red)">本机没有这段音频，请到「材料库」重新上传（音频不参与云同步）</span>';
+    paintClip(p);
+    return;
+  }
+  u.audio.src = got.src;
+  u.audio.playbackRate = s.rate;
+  u.name.textContent = '原声：' + got.name;
+  u.play.disabled = false;
+  paintClip(p);
+}
+
 /* ---------- 环 1：听写 ---------- */
 function renderSentences(mat) {
   const parts = TTS.splitSentences(mat.text);
+  const hasAudio = !!Clip.ref(mat);
   $('#r1Sentences').className = 'loop-grid mb10';
   $('#r1Sentences').innerHTML = parts.map((s, i) => `
     <div class="loop" data-i="${i}">
       <div class="idx">${i + 1}</div>
       <div class="txt sec">第 ${i + 1} 句</div>
-      <button class="btn btn-outline btn-sm" data-play="${i}">▶ 播放</button>
+      <button class="btn btn-outline btn-sm" data-play="${i}">${hasAudio ? 'TTS 复听' : '▶ 播放'}</button>
       <span class="note" data-count="${i}"></span>
     </div>`).join('');
   $$('#r1Sentences [data-play]').forEach(b => {
@@ -782,20 +898,25 @@ function renderReview() {
     <div class="dash-card accent"><div class="label">卡片总数</div><div class="value">${Store.state.cards.length}</div><div class="sub">已进入复习 ${Store.state.cards.filter(c => c.reps > 0).length} 张</div></div>
     <div class="dash-card green"><div class="label">下次到期</div><div class="value" style="font-size:18px">${nd ? nd.slice(5) : '—'}</div><div class="sub">按 SM-2 间隔</div></div>`;
   $('#dueCount').textContent = all.length;
+  $('#nextDueHint').textContent = '方向按 3:2 混合：中→英 练提取，英→中 练辨识';
 
   RT.review.deck = due;
   RT.review.idx = 0;
   RT.review.flipped = false;
+  RT.review.dirMap = {};
   renderFlashcard();
 
   /* 错因分布 */
   const es = Store.errorStats();
+  const dom = Store.dominantTag();
   const keys = Object.keys(es);
   if (!keys.length) {
     $('#errorChart').innerHTML = `<div class="empty-state"><p>做完几次听写后，这里会显示你最常漏掉的是哪一类。</p></div>`;
   } else {
     const max = Math.max(...keys.map(k => es[k]));
-    $('#errorChart').innerHTML = keys.sort((a, b) => es[b] - es[a]).map(k => `
+    $('#errorChart').innerHTML = (dom
+      ? `<div class="xs sec mb10">主导错因：<b>${esc(dom)}</b> · 下一段材料会优先挑「${esc(dom)}」密集的</div>`
+      : `<div class="xs sec mb10">错因样本还不够（每类满 3 次后开始按错因选材）</div>`) + keys.sort((a, b) => es[b] - es[a]).map(k => `
       <div class="row mb10" style="gap:12px">
         <div class="small" style="width:44px;font-weight:600">${esc(k)}</div>
         <div class="progress" style="flex:1"><i style="width:${Math.round(es[k] / max * 100)}%;background:${k === '弱读' ? '#2563eb' : k === '连读' ? '#7c3aed' : k === '词尾' ? '#ea580c' : '#16a34a'}"></i></div>
@@ -810,6 +931,17 @@ function renderReview() {
     </div>`).join('');
 }
 
+function cardDir(c) {
+  if (RT.review.dirMap[c.id]) return RT.review.dirMap[c.id];
+  /* 语音类卡片（连读/弱读）只能做辨识；其余按 3:2 混合，
+     中→英 练“说得出来”，英→中 练“看得懂” */
+  const phonetic = /连读|弱读/.test(String(c.tag || ''));
+  const n = Object.keys(RT.review.dirMap).length;
+  const dir = phonetic ? 'rec' : (n % 5 < 3 ? 'prod' : 'rec');
+  RT.review.dirMap[c.id] = dir;
+  return dir;
+}
+
 function renderFlashcard() {
   const area = $('#flashArea');
   if (Store.state.profile.level === null) {
@@ -822,15 +954,27 @@ function renderFlashcard() {
     return;
   }
   const c = deck[RT.review.idx];
+  const dir = cardDir(c);
+  const prompt = dir === 'prod' ? c.back : c.front;
+  const answer = dir === 'prod' ? c.front : c.back;
   area.innerHTML = `
     <div class="between mb10">
       <span class="badge badge-blue">${esc(c.tag)}</span>
-      <span class="xs sec">${RT.review.idx + 1} / ${deck.length}</span>
+      <span class="xs sec">
+        <span class="badge ${dir === 'prod' ? 'badge-orange' : 'badge-gray'}">${dir === 'prod' ? '中→英 产出' : '英→中 辨识'}</span>
+        ${RT.review.idx + 1} / ${deck.length}
+      </span>
     </div>
     <div class="flash ${RT.review.flipped ? 'flipped' : ''}" id="flash">
       <div class="flash-inner">
-        <div class="flash-face flash-front"><div class="q">${esc(c.front)}</div><div class="xs sec mt10">点一下看答案</div></div>
-        <div class="flash-face flash-back"><div class="a">${esc(c.back)}</div><div class="ex">${esc(c.ex || '')}</div></div>
+        <div class="flash-face flash-front">
+          <div class="q">${esc(prompt)}</div>
+          <div class="xs sec mt10">${dir === 'prod' ? '先不看答案，把英文说出来，再说一遍例句 → 点一下对照' : '点一下看答案'}</div>
+        </div>
+        <div class="flash-face flash-back">
+          <div class="a">${esc(answer)}</div>
+          <div class="ex">${esc(c.ex || '')}</div>
+        </div>
       </div>
     </div>
     <div class="row mt16" id="gradeRow" style="${RT.review.flipped ? '' : 'visibility:hidden'}">
@@ -861,37 +1005,59 @@ function renderFlashcard() {
 function renderLibrary() {
   const list = Store.state.materials.slice().sort((a, b) => a.level.localeCompare(b.level));
   $('#libCount').textContent = `${list.length} 段`;
-  $('#libBody').innerHTML = list.map(m => `
+  $('#libBody').innerHTML = list.map(m => {
+    const a = m.audio ? (String(m.audio).startsWith('idb:') ? '本机文件' : '网址') : '—';
+    return `
     <tr>
       <td>${esc(m.title)}</td>
       <td><span class="badge badge-gray">${m.level}</span></td>
       <td class="mono">${Store.words(m.text).length}</td>
+      <td class="mono xs ${m.audio ? '' : 'sec'}">${a}</td>
       <td class="mono">${m.uses || 0}</td>
       <td class="mono xs sec">${m.lastUsed ? m.lastUsed.slice(5) : '—'}</td>
       <td><button class="btn btn-ghost btn-sm" data-del="${m.id}">删除</button></td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
   $$('#libBody [data-del]').forEach(b => {
     b.addEventListener('click', () => {
       const id = b.dataset.del;
       const m = Store.state.materials.find(x => x.id === id);
       if (!confirm(`删除「${m.title}」？`)) return;
+      if (m.audio && String(m.audio).startsWith('idb:')) AudioDB.del(String(m.audio).slice(4)).catch(() => {});
       Store.state.materials = Store.state.materials.filter(x => x.id !== id);
       Store.save(); renderLibrary(); Toast('已删除');
     });
   });
 }
 
-$('#libAdd').addEventListener('click', () => {
+$('#libAdd').addEventListener('click', async () => {
   const title = $('#libTitle').value.trim();
   const text = $('#libText').value.trim();
   const level = $('#libLevel').value;
   if (!title || text.length < 20) { Toast('标题和正文都要填'); return; }
-  Store.state.materials.push({
-    id: 'u' + Date.now(), level, title, text, focus: '自定义', uses: 0, lastUsed: null
-  });
+  const audioUrl = $('#libAudioUrl') ? $('#libAudioUrl').value.trim() : '';
+  const file = ($('#libAudioFile') && $('#libAudioFile').files[0]) || null;
+  const id = 'u' + Date.now();
+  const mat = { id, level, title, text, focus: '自定义', uses: 0, lastUsed: null };
+  if (audioUrl) {
+    mat.audio = audioUrl;
+    mat.audioName = (audioUrl.split('/').pop() || '').split('?')[0] || '网址音频';
+  }
+  if (file) {
+    try {
+      mat.audio = await Clip.saveFile(id, file);
+      mat.audioName = file.name;
+    } catch (e) {
+      Toast('音频没存上：' + (e.message || '浏览器拒绝写入'));
+    }
+  }
+  Store.state.materials.push(mat);
   Store.save();
   $('#libTitle').value = ''; $('#libText').value = '';
-  renderLibrary(); Toast('已加入材料库');
+  if ($('#libAudioUrl')) $('#libAudioUrl').value = '';
+  if ($('#libAudioFile')) $('#libAudioFile').value = '';
+  renderLibrary();
+  Toast(mat.audio ? '已加入材料库（含原声）' : '已加入材料库（无原声，用 TTS）');
 });
 
 /* ============================================================
