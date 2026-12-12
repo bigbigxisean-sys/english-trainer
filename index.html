@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ctext x='50' y='68' font-size='54' text-anchor='middle' fill='white'%3E%E2%97%8F%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icon.svg">
-<link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/app.css?v=7">
 </head>
 <body>
 
@@ -117,6 +117,7 @@
           <audio id="r1ClipAudio" preload="metadata" class="hide"></audio>
         </div>
         <div class="xs sec mb10" id="r1AudioNote"></div>
+        <audio id="r1SegAudio" preload="auto" class="hide"></audio>
 
         <div id="r1Sentences" class="loop-list mb10"></div>
         <div class="player">
@@ -156,10 +157,21 @@
       </div>
       <div class="ring-body">
         <p class="xs sec mb10">顺序不能跳。第 5 遍只挑 2 处差异，挑多了会崩。</p>
-        <div id="r2Loops" class="loop-list"></div>
-        <div class="divider"></div>
 
-        <!-- 原声（跟读必须跟原声，不要跟 TTS） -->
+        <!-- 跟读播放器：有原声用原声，没有就用 TTS -->
+        <div class="player">
+          <button class="btn btn-primary btn-sm" id="r2Play">▶ 播放整段</button>
+          <button class="btn btn-outline btn-sm hide" id="r2Stop">■ 停止</button>
+          <div class="speed-group" id="r2Speed">
+            <button class="speed-btn" data-rate="0.8">0.8×</button>
+            <button class="speed-btn active" data-rate="1">1×</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="r2TextBtn">显示文本</button>
+          <span class="xs sec" id="r2PlayHint"></span>
+        </div>
+        <div class="mat-box hide" id="r2TextWrap"><div class="mat-text" id="r2Text"></div></div>
+
+        <!-- 原声（材料挂了真实音频才显示） -->
         <div class="clipbar hide" id="r2ClipBar">
           <div class="clip-head"><span class="clip-label">🎙 跟读用原声</span><span class="xs sec" id="r2ClipName"></span></div>
           <div class="clip-row">
@@ -181,6 +193,10 @@
           </div>
           <audio id="r2ClipAudio" preload="metadata" class="hide"></audio>
         </div>
+
+        <div class="divider"></div>
+        <div id="r2Loops" class="loop-list"></div>
+        <div class="divider"></div>
 
         <div class="row">
           <button class="btn btn-purple btn-sm" id="r2Rec">● 开始录音（第 4 遍）</button>
@@ -412,11 +428,11 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/js/content.js"></script>
-<script src="assets/js/store.js"></script>
-<script src="assets/js/audio.js"></script>
-<script src="assets/js/sync.js"></script>
-<script src="assets/js/app.js"></script>
+<script src="assets/js/content.js?v=7"></script>
+<script src="assets/js/store.js?v=7"></script>
+<script src="assets/js/audio.js?v=7"></script>
+<script src="assets/js/sync.js?v=7"></script>
+<script src="assets/js/app.js?v=7"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {

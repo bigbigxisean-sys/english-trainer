@@ -230,6 +230,13 @@ const Clip = (function () {
     return m + ':' + String(s).padStart(2, '0');
   }
 
+  /* 带一位小数：A–B 打点要看得见 0.4 / 1.2 这种差别 */
+  function fmtPrecise(sec) {
+    if (!isFinite(sec) || sec < 0) return '0:00.0';
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+  }
+
   /* 存上传的文件，返回可写进材料的引用串 */
   async function saveFile(matId, file) {
     const key = 'clip-' + matId;
@@ -237,5 +244,5 @@ const Clip = (function () {
     return 'idb:' + key;
   }
 
-  return { ref, srcFor, fmt, saveFile };
+  return { ref, srcFor, fmt, fmtPrecise, saveFile };
 })();

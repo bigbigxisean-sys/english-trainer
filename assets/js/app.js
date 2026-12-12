@@ -4,6 +4,8 @@
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* 浏览器有没有可用的英文合成语音（没有就只能靠原声） */
+const ttsReady = () => !!(typeof TTS !== 'undefined' && TTS.supported && TTS.voices.length);
 
 let toastTimer = null;
 function Toast(msg) {
@@ -21,7 +23,7 @@ $('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') cl
 /* ---------- 运行时状态（不持久化）---------- */
 const RT = {
   r1: { plays: {}, rate: 1, done: false },
-  r2: { loops: {}, recording: false },
+  r2: { loops: {}, recording: false, rate: 1, wired: false },
   r3: { round: 0, timer: null, remain: 0, results: [], rec: false, sr: false },
   r4: { timer: null, sec: 0, running: false },
   review: { deck: [], idx: 0, flipped: false, dirMap: {} }
@@ -100,14 +102,19 @@ function renderToday() {
   $('#ring4').classList.toggle('locked', !s.ring3);
 
   renderSentences(mat);
-  renderLoops();
+  renderLoops(mat);
+  wireR2();
   loadClip(1, mat);
   loadClip(2, mat);
   const hasAudio = !!Clip.ref(mat);
-  $('#r1AudioNote').textContent = hasAudio
-    ? '本段有原声：先用原声听，可标 A–B 循环单句；下面的「TTS 复听」只做定位，不是原声。'
-    : '';
-  $('#r1AudioNote').classList.toggle('hide', !hasAudio);
+  const hasSegs = Array.isArray(mat.segs) && mat.segs.length > 0;
+  $('#r1AudioNote').textContent = hasSegs
+    ? '本段有内置原声（多音色轮换）：逐句按钮放原声，A–B 循环可锁半句反复听，TTS 只在没原声时兜底。'
+    : (hasAudio
+      ? '本段有原声：先用原声听，可标 A–B 循环单句；下面的「TTS 复听」只做定位，不是原声。'
+      : (ttsReady() ? '本段没有原声，用浏览器 TTS 合成音（非真人）。给材料配原声更像真实语流。'
+        : '这个浏览器没有英文合成语音，本段又没配原声 —— 去「材料库」给这段上传 mp3 才能练。'));
+  $('#r1AudioNote').classList.toggle('hide', false);
   if (hasAudio) $('#matHint').textContent = '先别看正文。原声可整段听，也可标 A / B 循环一句反复听。';
   restoreRings(s);
 }
@@ -148,12 +155,12 @@ function paintClip(p) {
   if (!u.bar) return;
   const dur = el.duration || 0;
   u.play.textContent = el.paused ? '▶ 播放原声' : '⏸ 暂停';
-  u.time.textContent = Clip.fmt(el.currentTime) + ' / ' + Clip.fmt(dur);
+  u.time.textContent = Clip.fmtPrecise(el.currentTime) + ' / ' + Clip.fmt(dur);
   if (dur && Number(u.seek.max) !== Math.round(dur)) u.seek.max = Math.round(dur);
   u.seek.value = String(Math.round(el.currentTime || 0));
   u.ab.textContent = (s.a != null && s.b != null)
-    ? `A ${Clip.fmt(s.a)} – B ${Clip.fmt(s.b)}`
-    : (s.a != null ? `A ${Clip.fmt(s.a)} · B 未标` : '未标记 A/B');
+    ? `A ${Clip.fmtPrecise(s.a)} – B ${Clip.fmtPrecise(s.b)}（${(s.b - s.a).toFixed(1)} 秒）`
+    : (s.a != null ? `A ${Clip.fmtPrecise(s.a)} · B 未标` : '未标记 A/B');
   u.loop.classList.toggle('active', !!s.loop);
   u.speeds.forEach(x => x.classList.toggle('active', Number(x.dataset.rate) === s.rate));
 }
@@ -169,8 +176,11 @@ function wireClip(p) {
   });
   el.addEventListener('play', () => paintClip(p));
   el.addEventListener('pause', () => paintClip(p));
-  el.addEventListener('loadedmetadata', () => paintClip(p));
+  el.addEventListener('loadedmetadata', () => { clearTimeout(s.watch); paintClip(p); });
   el.addEventListener('ended', () => paintClip(p));
+  const fail = msg => { u.name.innerHTML = '<span style="color:var(--red)">' + msg + '</span>'; };
+  el.addEventListener('error', () => { if (el.getAttribute('src')) fail('原声加载失败：确认这个网址能直接播放（mp3/m4a），或到材料库改用本机文件上传'); });
+  el.addEventListener('stalled', () => { if (el.readyState < 1) fail('原声加载卡住了：地址不可达或网络有问题'); });
   el.addEventListener('timeupdate', () => {
     if (s.loop && s.a != null && s.b != null && el.currentTime >= s.b) el.currentTime = s.a;
     paintClip(p);
@@ -179,12 +189,12 @@ function wireClip(p) {
   u.a.addEventListener('click', () => {
     s.a = el.currentTime;
     if (s.b != null && s.b <= s.a) s.b = null;
-    paintClip(p); Toast('A = ' + Clip.fmt(s.a));
+    paintClip(p); Toast('A = ' + Clip.fmtPrecise(s.a));
   });
   u.b.addEventListener('click', () => {
     if (s.a == null) { Toast('先标 A'); return; }
     s.b = el.currentTime > s.a ? el.currentTime : Math.min(el.duration || s.a + 5, s.a + 1);
-    paintClip(p); Toast('B = ' + Clip.fmt(s.b));
+    paintClip(p); Toast('B = ' + Clip.fmtPrecise(s.b));
   });
   u.loop.addEventListener('click', () => {
     if (s.a == null || s.b == null) { Toast('先标 A 和 B 再循环'); return; }
@@ -226,18 +236,26 @@ async function loadClip(p, mat) {
   u.name.textContent = '原声：' + got.name;
   u.play.disabled = false;
   paintClip(p);
+  clearTimeout(s.watch);
+  s.watch = setTimeout(() => {
+    if (u.audio.readyState < 1) {
+      u.name.innerHTML = '<span style="color:var(--red)">原声 12 秒还没加载出来：地址可能不可达（国内常见），或改用本机文件上传</span>';
+    }
+  }, 12000);
 }
 
 /* ---------- 环 1：听写 ---------- */
 function renderSentences(mat) {
   const parts = TTS.splitSentences(mat.text);
   const hasAudio = !!Clip.ref(mat);
+  const hasSegs = Array.isArray(mat.segs) && mat.segs.length > 0;
+  const label = hasSegs ? '▶ 原声' : (hasAudio ? 'TTS 复听' : '▶ 播放');
   $('#r1Sentences').className = 'loop-grid mb10';
   $('#r1Sentences').innerHTML = parts.map((s, i) => `
     <div class="loop" data-i="${i}">
       <div class="idx">${i + 1}</div>
       <div class="txt sec">第 ${i + 1} 句</div>
-      <button class="btn btn-outline btn-sm" data-play="${i}">${hasAudio ? 'TTS 复听' : '▶ 播放'}</button>
+      <button class="btn btn-outline btn-sm" data-play="${i}">${label}</button>
       <span class="note" data-count="${i}"></span>
     </div>`).join('');
   $$('#r1Sentences [data-play]').forEach(b => {
@@ -246,12 +264,31 @@ function renderSentences(mat) {
 }
 
 async function playSentence(i, parts) {
+  const mat = getMat();
   const used = RT.r1.plays[i] || 0;
   if (used >= 3) { Toast('这句已经听了 3 遍，先写下来'); return; }
+  const seg = (mat.segs || [])[i];
+  if (!seg && !ttsReady()) { Toast('这个浏览器没有英文合成语音：给材料配原声，或在系统里装英文语音包'); return; }
   RT.r1.plays[i] = used + 1;
   const c = $(`#r1Sentences [data-count="${i}"]`);
   if (c) c.textContent = `已听 ${RT.r1.plays[i]}/3`;
+  if (seg) { await playSeg(seg, RT.r1.rate); return; }
   await TTS.playSentence(parts[i], { rate: RT.r1.rate });
+}
+
+/* 逐句原声（预生成的分句音频） */
+function playSeg(src, rate) {
+  return new Promise(resolve => {
+    const el = $('#r1SegAudio');
+    if (!el) { resolve(); return; }
+    try { el.pause(); } catch (e) {}
+    el.src = src;
+    el.playbackRate = rate || 1;
+    const done = () => { el.onended = null; el.onerror = null; resolve(); };
+    el.onended = done;
+    el.onerror = () => { Toast('这句的音频没加载出来'); done(); };
+    el.play().catch(() => done());
+  });
 }
 
 $('#r1PlayAll').addEventListener('click', async () => {
@@ -259,6 +296,17 @@ $('#r1PlayAll').addEventListener('click', async () => {
   RT.r1.plays.all = (RT.r1.plays.all || 0) + 1;
   $('#r1Count').textContent = `整段连播 ${RT.r1.plays.all} 次`;
   if (RT.r1.plays.all > 2) Toast('整段也最多听 2 次，剩下逐句听');
+  /* 有原声就放原声，没有才退回 TTS */
+  if (Clip.ref(mat)) {
+    const el = $('#r1ClipAudio');
+    if (el && el.getAttribute('src')) {
+      el.currentTime = 0;
+      el.playbackRate = RT.r1.rate;
+      el.play().catch(() => Toast('原声放不了，用下面的逐句按钮'));
+      return;
+    }
+  }
+  if (!ttsReady()) { Toast('这个浏览器没有英文合成语音：给材料配原声，或在系统里装英文语音包'); return; }
   await TTS.speakAll(mat.text, { rate: RT.r1.rate });
 });
 
@@ -360,7 +408,7 @@ const LOOPS = [
   { t: '不看文本，原速跟读 + 录音', n: '这一遍存证' },
   { t: '回听对比，只挑 2 处差异', n: '挑多了会崩' }
 ];
-function renderLoops() {
+function renderLoops(mat) {
   const s = currentSession();
   const done = (s.ring2 && s.ring2.loops) || {};
   $('#r2Loops').innerHTML = LOOPS.map((l, i) => `
@@ -377,7 +425,70 @@ function renderLoops() {
       row.classList.add('done');
       row.querySelector('.idx').textContent = '✓';
       b.textContent = '已完成';
+      /* 第 1 遍（0.8×）做完，后面几遍回到原速 */
+      if (i === 0) setR2Rate(1);
     });
+  });
+  renderR2Player(mat);
+}
+
+/* ---------- 环 2 播放器 ---------- */
+function renderR2Player(mat) {
+  if (!mat) return;
+  const hasAudio = !!Clip.ref(mat);
+  $('#r2Text').textContent = mat.text;
+  const play = $('#r2Play'), speed = $('#r2Speed'), hint = $('#r2PlayHint');
+  if (hasAudio) {
+    play.classList.add('hide');
+    speed.classList.add('hide');
+    hint.textContent = '本段有原声：用下面的「跟读用原声」（可标 A–B 循环一句）';
+  } else {
+    play.classList.remove('hide');
+    speed.classList.remove('hide');
+    const noVoice = !TTS.supported || !TTS.voices.length;
+    play.disabled = noVoice;
+    hint.textContent = noVoice
+      ? '这个浏览器没有英文合成语音：给材料配原声（材料库上传 mp3）才能跟读'
+      : 'TTS 合成音（非原声）：第 1 遍用 0.8×，之后回到 1×';
+  }
+  paintR2Speed();
+}
+
+function paintR2Speed() {
+  $$('#r2Speed .speed-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.rate) === RT.r2.rate));
+}
+
+function setR2Rate(r) {
+  RT.r2.rate = r;
+  paintR2Speed();
+}
+
+function wireR2() {
+  if (RT.r2.wired) return;
+  RT.r2.wired = true;
+  $('#r2Play').addEventListener('click', async () => {
+    const mat = getMat();
+    if (!TTS.supported || !TTS.voices.length) { Toast('这个浏览器没有英文合成语音，先给材料配原声'); return; }
+    $('#r2Play').disabled = true;
+    $('#r2Stop').classList.remove('hide');
+    await TTS.speakAll(mat.text, { rate: RT.r2.rate });
+    $('#r2Play').disabled = false;
+    $('#r2Stop').classList.add('hide');
+  });
+  $('#r2Stop').addEventListener('click', () => {
+    TTS.stop();
+    $('#r2Play').disabled = false;
+    $('#r2Stop').classList.add('hide');
+  });
+  $$('#r2Speed .speed-btn').forEach(b => b.addEventListener('click', () => {
+    setR2Rate(Number(b.dataset.rate) || 1);
+    if (TTS.speaking) { TTS.stop(); Toast('语速已切到 ' + RT.r2.rate + '×，再点一次播放'); }
+  }));
+  $('#r2TextBtn').addEventListener('click', () => {
+    const w = $('#r2TextWrap');
+    const show = w.classList.contains('hide');
+    w.classList.toggle('hide', !show);
+    $('#r2TextBtn').textContent = show ? '隐藏文本' : '显示文本';
   });
 }
 
@@ -1182,6 +1293,13 @@ window.rerenderAfterSync = function () {
   const p = Store.state.profile;
   TTS.setPrefs({ voiceURI: p.voice, rate: p.rate || 1 });
   renderToday();
+  /* 语音列表常常异步加载，加载完再刷一次环 2 的可用状态 */
+  if (TTS.supported) {
+    window.speechSynthesis.addEventListener('voiceschanged', () => {
+      TTS.load();
+      renderR2Player(getMat());
+    });
+  }
   if (!p.level) {
     setTimeout(() => Toast('先做一次校准测试，只要 10 分钟'), 600);
   } else {
