@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ctext x='50' y='68' font-size='54' text-anchor='middle' fill='white'%3E%E2%97%8F%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icon.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=13">
+<link rel="stylesheet" href="assets/css/app.css?v=15">
 </head>
 <body>
 
@@ -203,7 +203,7 @@
         <div class="row">
           <button class="btn btn-purple btn-sm" id="r2Rec">● 开始录音（第 4 遍）</button>
           <button class="btn btn-outline btn-sm hide" id="r2Compare">⇄ 原声 ↔ 我的录音（连着放）</button>
-          <span class="xs sec" id="r2RecHint"></span>
+          <span class="xs sec" id="r2MicHint"></span>
         </div>
         <audio id="r2Audio" controls class="hide"></audio>
         <div class="form-group mt16">
@@ -231,6 +231,7 @@
           <button class="btn btn-outline btn-sm hide" id="r3Stop">■ 结束这一遍</button>
           <div class="timer" id="r3Timer">2:00</div>
         </div>
+        <div class="xs sec mb10" id="r3MicHint"></div>
         <audio id="r3Audio" controls class="hide"></audio>
 
         <!-- 第 2 遍之后的 30 秒调整：把 4/3/2 从「更快」变成「更好」 -->
@@ -450,11 +451,11 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/js/content.js?v=13"></script>
-<script src="assets/js/store.js?v=13"></script>
-<script src="assets/js/audio.js?v=13"></script>
-<script src="assets/js/sync.js?v=13"></script>
-<script src="assets/js/app.js?v=13"></script>
+<script src="assets/js/content.js?v=15"></script>
+<script src="assets/js/store.js?v=15"></script>
+<script src="assets/js/audio.js?v=15"></script>
+<script src="assets/js/sync.js?v=15"></script>
+<script src="assets/js/app.js?v=15"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {

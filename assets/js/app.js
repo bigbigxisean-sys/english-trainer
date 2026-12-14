@@ -543,21 +543,59 @@ $('#r2Rec').addEventListener('click', async () => {
       RT.r2.recording = true;
       btn.textContent = '■ 停止录音';
       btn.classList.remove('btn-purple'); btn.classList.add('btn-red');
-    } catch (e) { Toast('没有麦克风权限，录音跳过'); }
+      startMicWatch('#r2MicHint');
+    } catch (e) {
+      $('#r2MicHint').textContent = '';
+      Toast(Rec.micErrorName(e));
+    }
   } else {
+    stopMicWatch();
     const r = await Rec.stop();
     RT.r2.recording = false;
     btn.textContent = '● 重新录音（第 4 遍）';
     btn.classList.add('btn-purple'); btn.classList.remove('btn-red');
-    if (r) {
-      const a = $('#r2Audio');
-      a.src = r.url; a.classList.remove('hide');
-      $('#r2Compare').classList.remove('hide');
-      AudioDB.put('r2-' + Store.today(), r.blob).catch(() => {});
-      Toast('录音好了，点「原声 ↔ 我的录音」连着听一遍');
+    const bad = judgeRecording(r);
+    if (bad) {
+      $('#r2MicHint').textContent = bad;
+      $('#r2Audio').classList.add('hide');
+      $('#r2Compare').classList.add('hide');
+      Toast(bad);
+      return;
     }
+    const a = $('#r2Audio');
+    a.src = r.url; a.classList.remove('hide');
+    $('#r2Compare').classList.remove('hide');
+    $('#r2MicHint').textContent = `已录 ${r.duration} 秒 · 峰值 ${Math.round(r.peak * 100)}%`;
+    AudioDB.put('r2-' + Store.today(), r.blob).catch(() => {});
+    Toast('录音好了，点「原声 ↔ 我的录音」连着听一遍');
   }
 });
+
+/* 录音电平监视：直接显示麦克风有没有吃到声音（实测，不是装饰） */
+let micWatch = null;
+function startMicWatch(hintId) {
+  stopMicWatch();
+  const el = $(hintId);
+  if (!el) return;
+  micWatch = setInterval(() => {
+    const lv = Rec.level, pk = Rec.peak;
+    if (pk < 0.02) {
+      el.innerHTML = '<b style="color:var(--red)">麦克风没有输入</b>：检查系统默认麦克风、是否静音、是否被别的程序占用';
+    } else {
+      const db = lv > 0.001 ? Math.round(20 * Math.log10(lv)) : -60;
+      el.innerHTML = `<b style="color:var(--green)">麦克风正常</b> · 当前 ${Math.round(lv * 100)}%（${db} dB）· 峰值 ${Math.round(pk * 100)}%`;
+    }
+  }, 250);
+}
+function stopMicWatch() { if (micWatch) { clearInterval(micWatch); micWatch = null; } }
+
+/* 录完先判断「到底录到东西没有」，别用一句"录音好了"掩盖空文件 */
+function judgeRecording(r) {
+  if (!r) return '没录到音频：麦克风没打开，或刚开始就停了，重录一次';
+  if (!r.blob || r.blob.size < 2000) return `录音是空的（${r.blob ? r.blob.size : 0} 字节）：麦克风没送出数据，检查系统输入设备`;
+  if (r.peak !== undefined && r.peak < 0.02) return '录到了但没有声音（峰值≈0）：麦克风没拾到音，检查系统麦克风有没有静音、是否选错设备';
+  return '';
+}
 
 /* 原声 ↔ 我的录音：连着放，比"存档"有用得多 */
 let comparing = false;
@@ -609,7 +647,14 @@ $('#r3Start').addEventListener('click', async () => {
 
   /* 录音 + 可选语音识别 */
   if (Rec.supported) {
-    try { await Rec.start(); RT.r3.rec = true; } catch (e) { RT.r3.rec = false; }
+    try {
+      await Rec.start();
+      RT.r3.rec = true;
+      startMicWatch('#r3MicHint');
+    } catch (e) {
+      RT.r3.rec = false;
+      $('#r3MicHint').textContent = '本遍没录音：' + Rec.micErrorName(e);
+    }
   }
   if (SR.supported) { RT.r3.sr = SR.start(t => { $('#r3WpmHint').textContent = '识别中：' + t.slice(-40); }); }
 
@@ -635,12 +680,18 @@ async function stopR3Round(auto) {
   $('#r3Stop').classList.add('hide');
 
   let words = 0, dur = R3_PLAN[RT.r3.round];
+  stopMicWatch();
   if (RT.r3.rec) {
     const r = await Rec.stop();
-    if (r) {
+    const bad = judgeRecording(r);
+    if (r && !bad) {
       const a = $('#r3Audio'); a.src = r.url; a.classList.remove('hide');
       AudioDB.put('r3-' + Store.today() + '-' + RT.r3.round, r.blob).catch(() => {});
       dur = Math.max(20, r.duration || dur);
+      $('#r3MicHint').textContent = `本遍已录 ${r.duration} 秒 · 峰值 ${Math.round(r.peak * 100)}%`;
+    } else {
+      $('#r3MicHint').textContent = '本遍没录上：' + bad;
+      Toast(bad);
     }
     RT.r3.rec = false;
   }
@@ -1118,6 +1169,7 @@ function renderAssess() {
       <div class="timer" id="asTimer">1:30</div>
     </div>
     <audio id="asAudio" controls class="hide"></audio>
+    <div class="xs sec mt6" id="asMicHint"></div>
     <div class="form-row mt10">
       <div class="form-group"><label>词数（听完数一次）</label><input type="number" id="asWords" placeholder="例：180"></div>
       <div class="form-group"><label>2 秒以上停顿</label><input type="number" id="asPauses" placeholder="例：4"></div>
@@ -1170,11 +1222,17 @@ function renderAssess() {
     if (asTimer) { clearInterval(asTimer); asTimer = null; }
     $('#asStop').classList.add('hide');
     $('#asStart').disabled = false;
+    stopMicWatch();
     const r = await Rec.stop().catch(() => null);
-    if (r) {
+    const bad = Rec.supported ? judgeRecording(r) : '这个浏览器不能录音，只计时';
+    if (!bad) {
       const a = $('#asAudio'); a.src = r.url; a.classList.remove('hide');
       AudioDB.put('assess-' + Store.today().slice(0, 7), r.blob).catch(() => {});
+      $('#asMicHint').textContent = `已录 ${r.duration} 秒 · 峰值 ${Math.round(r.peak * 100)}%`;
       Toast('录好了。数一下词数，填进去再保存');
+    } else {
+      $('#asMicHint').textContent = bad;
+      Toast(bad);
     }
   };
   $('#asStart').addEventListener('click', async () => {
@@ -1183,8 +1241,10 @@ function renderAssess() {
     paintAs();
     $('#asStop').classList.remove('hide');
     $('#asStart').disabled = true;
-    if (Rec.supported) { try { await Rec.start(); } catch (e) { Toast('麦克风没开，只计时不录音'); } }
-    else Toast('这个浏览器不能录音，只计时');
+    if (Rec.supported) {
+      try { await Rec.start(); startMicWatch('#asMicHint'); }
+      catch (e) { $('#asMicHint').textContent = '只计时不录音：' + Rec.micErrorName(e); Toast(Rec.micErrorName(e)); }
+    } else Toast('这个浏览器不能录音，只计时');
     asTimer = setInterval(() => { asRemain--; paintAs(); if (asRemain <= 0) stopAs(); }, 1000);
   });
   $('#asStop').addEventListener('click', stopAs);

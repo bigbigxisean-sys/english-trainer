@@ -98,36 +98,88 @@ const TTS = (function () {
 /* ---------- 录音 ---------- */
 const Rec = (function () {
   let mediaRecorder = null, chunks = [], stream = null, startedAt = 0;
+  let ctx = null, analyser = null, buf = null, poller = null;
+  let peak = 0, level = 0;
   let supported = !!(navigator.mediaDevices && window.MediaRecorder);
+
+  const MIMES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', ''];
+
+  function pickMime() {
+    for (const m of MIMES) { if (!m || MediaRecorder.isTypeSupported(m)) return m; }
+    return '';
+  }
+
+  /* 把 getUserMedia 的失败翻译成人话：这三种占九成，且处理办法完全不同 */
+  function micErrorName(e) {
+    const n = (e && e.name) || '';
+    if (n === 'NotAllowedError' || n === 'SecurityError') return '浏览器拦了麦克风：点地址栏的麦克风图标选「允许」，再刷新页面';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return '系统里找不到麦克风：检查设备是否插好、是否被禁用';
+    if (n === 'NotReadableError') return '麦克风被别的程序占用了：先关掉会议/录音软件';
+    return '麦克风打不开：' + ((e && e.message) || n || '未知原因');
+  }
 
   async function start() {
     if (!supported) throw new Error('此浏览器不支持录音');
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    chunks = [];
-    const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    chunks = []; peak = 0; level = 0;
+    const mime = pickMime();
     mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    mediaRecorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    mediaRecorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     startedAt = Date.now();
-    mediaRecorder.start();
+    mediaRecorder.start(500);   // 每 0.5 秒吐一片，别等 stop 才吐一次
+
+    /* 电平监视：真有声就涨，没声就是 0，不做假动画 */
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      const src = ctx.createMediaStreamSource(stream);
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+      buf = new Uint8Array(analyser.fftSize);
+      poller = setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let m = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const v = Math.abs(buf[i] - 128) / 128;
+          if (v > m) m = v;
+        }
+        level = Math.max(m, level * 0.82);   // 缓慢回落，避免单帧抖动误判成"没声音"
+        if (m > peak) peak = m;
+      }, 120);
+    } catch (e) { /* 电平监视失败不影响录音本身 */ }
+  }
+
+  function teardown() {
+    clearInterval(poller); poller = null;
+    if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; }
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   }
 
   function stop() {
     return new Promise(resolve => {
-      if (!mediaRecorder || mediaRecorder.state === 'inactive') { resolve(null); return; }
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') { teardown(); resolve(null); return; }
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
+        const blob = new Blob(chunks, { type: (chunks[0] && chunks[0].type) || mediaRecorder.mimeType || 'audio/webm' });
         const duration = Math.round((Date.now() - startedAt) / 1000);
-        if (stream) stream.getTracks().forEach(t => t.stop());
-        resolve({ blob, url: URL.createObjectURL(blob), duration });
+        const pk = peak;
+        teardown();
+        resolve({ blob, url: URL.createObjectURL(blob), duration, peak: pk });
       };
-      mediaRecorder.stop();
+      try { mediaRecorder.stop(); } catch (e) { teardown(); resolve(null); }
     });
   }
   function cancel() {
     try { mediaRecorder && mediaRecorder.state !== 'inactive' && mediaRecorder.stop(); } catch (e) {}
-    if (stream) stream.getTracks().forEach(t => t.stop());
+    teardown();
   }
-  return { start, stop, cancel, get supported() { return supported; }, get active() { return mediaRecorder && mediaRecorder.state === 'recording'; } };
+  return {
+    start, stop, cancel, micErrorName,
+    get supported() { return supported; },
+    get active() { return mediaRecorder && mediaRecorder.state === 'recording'; },
+    get level() { return level; },
+    get peak() { return peak; }
+  };
 })();
 
 /* ---------- 语音识别（可选，用于自动算 WPM）---------- */

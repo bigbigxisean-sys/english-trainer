@@ -1,14 +1,14 @@
 /* Service Worker — 离线可用 + 首屏快 */
-const CACHE = 'eng-trainer-v14';
+const CACHE = 'eng-trainer-v16';
 const CORE = [
   './',
   './index.html',
   './manifest.json',
-  './assets/css/app.css?v=13',
-  './assets/js/content.js?v=13',
-  './assets/js/store.js?v=13',
-  './assets/js/audio.js?v=13',
-  './assets/js/app.js?v=13',
+  './assets/css/app.css?v=15',
+  './assets/js/content.js?v=15',
+  './assets/js/store.js?v=15',
+  './assets/js/audio.js?v=15',
+  './assets/js/app.js?v=15',
   './assets/icon.svg'
 ];
 
