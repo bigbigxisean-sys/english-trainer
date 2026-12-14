@@ -24,7 +24,7 @@ $('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') cl
 const RT = {
   r1: { plays: {}, rate: 1, done: false },
   r2: { loops: {}, recording: false, rate: 1, wired: false },
-  r3: { round: 0, timer: null, remain: 0, results: [], rec: false, sr: false },
+  r3: { round: 0, timer: null, remain: 0, results: [], rec: false, sr: false, adjust: null },
   r4: { timer: null, sec: 0, running: false },
   review: { deck: [], idx: 0, flipped: false, dirMap: {} }
 };
@@ -510,10 +510,38 @@ $('#r2Rec').addEventListener('click', async () => {
     if (r) {
       const a = $('#r2Audio');
       a.src = r.url; a.classList.remove('hide');
+      $('#r2Compare').classList.remove('hide');
       AudioDB.put('r2-' + Store.today(), r.blob).catch(() => {});
-      Toast('录音好了，对着原声听一遍');
+      Toast('录音好了，点「原声 ↔ 我的录音」连着听一遍');
     }
   }
+});
+
+/* 原声 ↔ 我的录音：连着放，比"存档"有用得多 */
+let comparing = false;
+$('#r2Compare').addEventListener('click', async () => {
+  if (comparing) return;
+  const mat = getMat();
+  const clip = $('#r2ClipAudio');
+  const mine = $('#r2Audio');
+  if (!mine.getAttribute('src')) { Toast('先录一遍'); return; }
+  comparing = true;
+  const btn = $('#r2Compare');
+  const once = (el, from) => new Promise(res => {
+    try { el.currentTime = from || 0; } catch (e) {}
+    const done = () => { el.onended = null; el.onerror = null; res(); };
+    el.onended = done; el.onerror = done;
+    el.play().catch(done);
+  });
+  if (Clip.ref(mat) && clip.getAttribute('src')) {
+    const st = clipState(2);
+    btn.textContent = '▶ 听原声…';
+    await once(clip, st.a != null ? st.a : 0);
+  }
+  btn.textContent = '▶ 听我的…';
+  await once(mine, 0);
+  btn.textContent = '⇄ 原声 ↔ 我的录音（连着放）';
+  comparing = false;
 });
 
 $('#r2Done').addEventListener('click', () => {
@@ -590,7 +618,13 @@ async function stopR3Round(auto) {
   const wpm = Math.round(w / (dur / 60));
   $('#r3WpmHint').textContent = `第 ${RT.r3.round} 遍：${w} 词 / ${Math.round(dur)} 秒 ≈ ${wpm} WPM`;
 
-  if (RT.r3.round < 3) {
+  if (RT.r3.round === 2) {
+    /* 第 2 遍之后必须插 30 秒调整：否则第三遍只是重复，不会有语言增长 */
+    $('#r3Adjust').classList.remove('hide');
+    $('#r3Start').disabled = true;
+    $('#r3Start').textContent = '先做 30 秒调整';
+    Toast('两遍说完了。花 30 秒挑一个卡住的表达，换成你会说的说法');
+  } else if (RT.r3.round < 3) {
     $('#r3Start').disabled = false;
     $('#r3Start').textContent = `▶ 第 ${RT.r3.round + 1} 遍（${R3_PLAN[RT.r3.round] / 60} 分钟）`;
     Toast('这一遍记下了。再来一遍，只求停顿更少');
@@ -601,6 +635,26 @@ async function stopR3Round(auto) {
   }
 }
 
+/* 30 秒调整：填了才算，跳过要明说 */
+function closeR3Adjust() {
+  $('#r3Adjust').classList.add('hide');
+  $('#r3Start').disabled = false;
+  $('#r3Start').textContent = `▶ 第 ${Math.min(RT.r3.round + 1, 3)} 遍（${(R3_PLAN[RT.r3.round] || 60) / 60} 分钟）`;
+}
+$('#r3AdjustOk').addEventListener('click', () => {
+  const stuck = $('#r3Stuck').value.trim();
+  const swap = $('#r3Swap').value.trim();
+  if (!stuck || !swap) { Toast('两栏都填一下，这一步才算数'); return; }
+  RT.r3.adjust = { stuck, swap };
+  closeR3Adjust();
+  Toast('记下了。第三遍把那个说法用出来');
+});
+$('#r3AdjustSkip').addEventListener('click', () => {
+  RT.r3.adjust = { skipped: true };
+  closeR3Adjust();
+  Toast('跳过了调整：这一遍只会更快，不会更好');
+});
+
 $('#r3Done').addEventListener('click', () => {
   const words = Number($('#r3Words').value) || 0;
   const pauses = Number($('#r3Pauses').value) || 0;
@@ -609,7 +663,7 @@ $('#r3Done').addEventListener('click', () => {
   const wpm = words ? Math.round(words / (dur / 60)) : 0;
   if (!wpm) { Toast('先填说出的词数'); return; }
   const s = Store.patchSession(Store.today(), {
-    ring3: { wpm, pauses, words, seconds: Math.round(dur), rounds: RT.r3.results.length, minutes: 15 }
+    ring3: { wpm, pauses, words, seconds: Math.round(dur), rounds: RT.r3.results.length, minutes: 15, adjust: RT.r3.adjust || null }
   });
   setRingStatus(3, s.ring3);
   $('#ring4').classList.remove('locked');
@@ -949,35 +1003,169 @@ function renderHeat() {
   $('#heatMeta').innerHTML = `<span>${done} / ${days} 天有记录</span>`;
 }
 
+/* ---------- 月度基准：词准确率 + 独白留档 ---------- */
+function normTokens(s) {
+  return String(s || '').toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/).filter(Boolean);
+}
+function lcsLen(a, b) {
+  const m = b.length;
+  let prev = new Array(m + 1).fill(0), cur = new Array(m + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= m; j++) {
+      cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    }
+    const t = prev; prev = cur; cur = t; cur.fill(0);
+  }
+  return prev[m];
+}
+/* 听写准确率：按词算 F1（不多写也不漏写才拿高分），返回 0–100 */
+function benchScore(ref, hyp) {
+  const R = normTokens(ref), H = normTokens(hyp);
+  if (!R.length || !H.length) return { acc: 0, missing: R.slice(0, 12) };
+  const l = lcsLen(R, H);
+  const p = l / H.length, r = l / R.length;
+  const f1 = p + r ? (2 * p * r) / (p + r) : 0;
+  const hypSet = new Set(H);
+  const missing = [...new Set(R.filter(w => !hypSet.has(w)))].slice(0, 12);
+  return { acc: Math.round(f1 * 100), missing };
+}
+
 function renderAssess() {
+  Store.state.assessments = Store.state.assessments || [];
   const list = Store.state.assessments;
   const last = list[list.length - 1];
   const prompt = ASSESS_PROMPTS[list.length % ASSESS_PROMPTS.length];
-  const prev = list[list.length - 2];
+  const b = RT.bench = RT.bench || { plays: 0, acc: null };
+  const accShown = b.acc == null ? '' : b.acc + '%';
 
   $('#assessBody').innerHTML = `
-    <p class="small sec">本期题目</p>
-    <p class="mt6" style="font-size:15px;font-weight:600">“${esc(prompt)}”</p>
-    <p class="xs sec mt6">录 90 秒，数一下词数和停顿。同一题目下次再用，就能比较真实进步。</p>
-    <div class="form-row mt16">
-      <div class="form-group"><label>词数</label><input type="number" id="asWords" placeholder="例：210"></div>
-      <div class="form-group"><label>2 秒以上停顿</label><input type="number" id="asPauses" placeholder="例：5"></div>
+    <p class="small sec mb6">第一部分 · 60 秒听写（固定音频，自动算词准确率）</p>
+    <p class="xs sec mb10">先听一遍就写，第二遍只能用来补。原文不给你看，只告诉你漏了哪些词——这样每个月的数字才可比。</p>
+    <div class="row mb10">
+      <button class="btn btn-primary btn-sm" id="benchPlay">▶ 听一遍（<span id="benchPlays">${b.plays}</span>/2）</button>
+      <button class="btn btn-outline btn-sm" id="benchReset">重来</button>
+      <span class="xs sec" id="benchPlayHint">这一段的语速和口音跟训练材料不同，专测「换个人说还听不听得懂」</span>
     </div>
-    <div class="row">
-      <button class="btn btn-primary btn-sm" id="asSave">记录本次评估</button>
-      <span class="xs sec">${last ? '上次：' + last.date + ' · ' + last.wpm + ' WPM' + (prev ? '（前次 ' + prev.wpm + '）' : '') : '还没有评估记录'}</span>
+    <audio id="benchAudio" src="${BENCH.audio}" preload="metadata" class="ghost-audio"></audio>
+    <textarea id="benchInput" rows="4" placeholder="把你听到的写下来；听不清的地方就写你听到的音（比如 gonna、sumthin）"></textarea>
+    <div class="row mt10">
+      <button class="btn btn-outline btn-sm" id="benchCheck">比对并算分</button>
+      <span class="mono" id="benchScoreText">${accShown}</span>
+    </div>
+    <div class="xs sec mt6" id="benchDiff"></div>
+
+    <div class="divider"></div>
+    <p class="small sec mb6">第二部分 · 90 秒独白（留档，和上个月连着放）</p>
+    <p class="mt6" style="font-size:15px;font-weight:600">“${esc(prompt)}”</p>
+    <div class="row mt10">
+      <button class="btn btn-orange btn-sm" id="asStart">● 开始（90 秒，录音）</button>
+      <button class="btn btn-outline btn-sm hide" id="asStop">■ 结束</button>
+      <div class="timer" id="asTimer">1:30</div>
+    </div>
+    <audio id="asAudio" controls class="hide"></audio>
+    <div class="form-row mt10">
+      <div class="form-group"><label>词数（听完数一次）</label><input type="number" id="asWords" placeholder="例：180"></div>
+      <div class="form-group"><label>2 秒以上停顿</label><input type="number" id="asPauses" placeholder="例：4"></div>
+    </div>
+    <div class="row mt10">
+      <button class="btn btn-green btn-sm" id="asSave">保存这次基准</button>
+      <span class="xs sec" id="asLast">${last ? '上次：' + last.date + ' · ' + (last.dictAcc != null ? '听写 ' + last.dictAcc + '% · ' : '') + last.wpm + ' WPM' : '还没有基准记录'}</span>
+    </div>
+    <div class="table-wrap mt16">
+      <table>
+        <thead><tr><th>日期</th><th>听写准确率</th><th>独白 WPM</th><th>停顿</th><th>较上次</th></tr></thead>
+        <tbody id="benchBody"></tbody>
+      </table>
     </div>`;
+
+  $('#benchPlay').addEventListener('click', () => {
+    if (b.plays >= 2) { Toast('这段只给听 2 遍，听完就写'); return; }
+    b.plays++;
+    $('#benchPlays').textContent = b.plays;
+    const a = $('#benchAudio');
+    a.currentTime = 0;
+    a.play().catch(() => Toast('基准音频没加载出来，检查网络后再试'));
+  });
+
+  $('#benchReset').addEventListener('click', () => {
+    RT.bench = { plays: 0, acc: null };
+    renderAssess();
+  });
+
+  $('#benchCheck').addEventListener('click', () => {
+    const hyp = $('#benchInput').value.trim();
+    if (!hyp) { Toast('先把你听到的写下来'); return; }
+    const { acc, missing } = benchScore(BENCH.text, hyp);
+    b.acc = acc;
+    $('#benchScoreText').textContent = acc + '%';
+    $('#benchDiff').innerHTML = missing.length
+      ? `漏掉/听错的词：<span class="mono">${missing.map(esc).join(' · ')}</span>　（${acc < 60 ? '先阶段性忽略：这个分数低不代表你英语差，代表你还没习惯这个口音' : '就够了，低于 85% 说明还有几处解码没过去'}）`
+      : '全对——这一段对你已经没有信息量了，下次换更难的材料';
+    Toast('听写准确率 ' + acc + '%');
+  });
+
+  /* 90 秒独白：真录、真计时 */
+  let asTimer = null, asRemain = 90;
+  const paintAs = () => {
+    const t = Math.max(0, asRemain);
+    $('#asTimer').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+    $('#asTimer').className = 'timer' + (t <= 10 ? ' danger' : t <= 30 ? ' warn' : '');
+  };
+  const stopAs = async () => {
+    if (asTimer) { clearInterval(asTimer); asTimer = null; }
+    $('#asStop').classList.add('hide');
+    $('#asStart').disabled = false;
+    const r = await Rec.stop().catch(() => null);
+    if (r) {
+      const a = $('#asAudio'); a.src = r.url; a.classList.remove('hide');
+      AudioDB.put('assess-' + Store.today().slice(0, 7), r.blob).catch(() => {});
+      Toast('录好了。数一下词数，填进去再保存');
+    }
+  };
+  $('#asStart').addEventListener('click', async () => {
+    if (asTimer) return;
+    asRemain = 90;
+    paintAs();
+    $('#asStop').classList.remove('hide');
+    $('#asStart').disabled = true;
+    if (Rec.supported) { try { await Rec.start(); } catch (e) { Toast('麦克风没开，只计时不录音'); } }
+    else Toast('这个浏览器不能录音，只计时');
+    asTimer = setInterval(() => { asRemain--; paintAs(); if (asRemain <= 0) stopAs(); }, 1000);
+  });
+  $('#asStop').addEventListener('click', stopAs);
 
   $('#asSave').addEventListener('click', () => {
     const w = Number($('#asWords').value) || 0;
     const pz = Number($('#asPauses').value) || 0;
-    if (!w) { Toast('先填词数'); return; }
+    if (b.acc == null) { Toast('先做听写部分并比对'); return; }
+    if (!w) { Toast('先填独白词数'); return; }
     const wpm = Math.round(w / 1.5);
-    Store.state.assessments.push({ date: Store.today(), prompt, words: w, pauses: pz, wpm });
+    list.push({ date: Store.today(), prompt, words: w, pauses: pz, wpm, dictAcc: b.acc });
     Store.save();
-    Toast('评估已记录：' + wpm + ' WPM');
+    RT.bench = { plays: 0, acc: null };
+    Toast('基准已存：听写 ' + b.acc + '%，独白 ' + wpm + ' WPM');
     renderAssess();
   });
+
+  /* 历史趋势 */
+  const rows = list.slice().reverse();
+  $('#benchBody').innerHTML = rows.length ? rows.map((r, i) => {
+    const prev = rows[i + 1];
+    let delta = '—';
+    if (prev && r.dictAcc != null && prev.dictAcc != null) {
+      const d = r.dictAcc - prev.dictAcc;
+      delta = `<span class="badge ${d > 0 ? 'badge-green' : d < 0 ? 'badge-orange' : 'badge-gray'}">${d > 0 ? '+' : ''}${d}</span>`;
+    }
+    return `<tr>
+      <td class="mono">${r.date.slice(5)}</td>
+      <td class="mono">${r.dictAcc != null ? r.dictAcc + '%' : '—'}</td>
+      <td class="mono">${r.wpm}</td>
+      <td class="mono">${r.pauses}</td>
+      <td>${delta}</td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="5"><div class="empty-state"><p>还没有基准记录。第一次做完，这个月就有锚点了</p></div></td></tr>`;
 }
 
 function renderHistory() {

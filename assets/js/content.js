@@ -139,6 +139,14 @@ const PLACEMENT = [
 ];
 
 /* ---------- 级别配置 ---------- */
+/* ---------- 月度基准：固定音频，用来做同格式重测 ---------- */
+const BENCH = {
+  audio: 'assets/audio/bench-a.mp3',
+  voice: 'en-GB-RyanNeural',
+  words: 106,
+  text: `Last spring a small logistics company in Leeds decided to test a four-day week. Everyone expected the pilot to fail, because the team was already handling about two hundred and forty deliveries a day. Instead, the number of late shipments dropped by nearly a third, and staff reported sleeping almost an hour longer each night. The director, a former accountant, was careful about one thing: she refused to call it a permanent change. Three months later the company kept the new schedule, but only after cutting two weekly meetings and moving the morning briefing to eight fifteen. The lesson, she says, was not about working less.`
+};
+
 /* ---------- 内置材料的音频（edge-tts 预生成，assets/audio/）---------- */
 const MATERIAL_AUDIO = {
  "a2-1": {

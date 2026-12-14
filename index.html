@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ctext x='50' y='68' font-size='54' text-anchor='middle' fill='white'%3E%E2%97%8F%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icon.svg">
-<link rel="stylesheet" href="assets/css/app.css?v=7">
+<link rel="stylesheet" href="assets/css/app.css?v=8">
 </head>
 <body>
 
@@ -114,10 +114,10 @@
             <button class="btn btn-ghost btn-sm" id="r1ClipClear">清除</button>
             <span class="xs sec" id="r1ClipAB">未标记 A/B</span>
           </div>
-          <audio id="r1ClipAudio" preload="metadata" class="hide"></audio>
+          <audio id="r1ClipAudio" preload="metadata" class="ghost-audio"></audio>
         </div>
         <div class="xs sec mb10" id="r1AudioNote"></div>
-        <audio id="r1SegAudio" preload="auto" class="hide"></audio>
+        <audio id="r1SegAudio" preload="auto" class="ghost-audio"></audio>
 
         <div id="r1Sentences" class="loop-list mb10"></div>
         <div class="player">
@@ -191,7 +191,7 @@
             <button class="btn btn-ghost btn-sm" id="r2ClipClear">清除</button>
             <span class="xs sec" id="r2ClipAB">未标记 A/B</span>
           </div>
-          <audio id="r2ClipAudio" preload="metadata" class="hide"></audio>
+          <audio id="r2ClipAudio" preload="metadata" class="ghost-audio"></audio>
         </div>
 
         <div class="divider"></div>
@@ -200,6 +200,7 @@
 
         <div class="row">
           <button class="btn btn-purple btn-sm" id="r2Rec">● 开始录音（第 4 遍）</button>
+          <button class="btn btn-outline btn-sm hide" id="r2Compare">⇄ 原声 ↔ 我的录音（连着放）</button>
           <span class="xs sec" id="r2RecHint"></span>
         </div>
         <audio id="r2Audio" controls class="hide"></audio>
@@ -229,6 +230,25 @@
           <div class="timer" id="r3Timer">2:00</div>
         </div>
         <audio id="r3Audio" controls class="hide"></audio>
+
+        <!-- 第 2 遍之后的 30 秒调整：把 4/3/2 从「更快」变成「更好」 -->
+        <div class="adjust-box hide" id="r3Adjust">
+          <div class="xs mb6"><b>30 秒调整</b>（第 2 遍之后做这一步，第三遍才有语言增长，不只是说得更快）</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>第 2 遍卡住的一个表达</label>
+              <input type="text" id="r3Stuck" placeholder="例：成本被摊薄——说不出来">
+            </div>
+            <div class="form-group">
+              <label>换成你会说的说法</label>
+              <input type="text" id="r3Swap" placeholder="例：the cost is spread over more units">
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn btn-outline btn-sm" id="r3AdjustOk">记下了，进第 3 遍</button>
+            <button class="btn btn-ghost btn-sm" id="r3AdjustSkip">跳过（只是重复，不算长进）</button>
+          </div>
+        </div>
         <div class="form-row mt16">
           <div class="form-group">
             <label>说出的词数（手数一次，误差约 ±10%）</label>
@@ -428,11 +448,11 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/js/content.js?v=7"></script>
-<script src="assets/js/store.js?v=7"></script>
-<script src="assets/js/audio.js?v=7"></script>
-<script src="assets/js/sync.js?v=7"></script>
-<script src="assets/js/app.js?v=7"></script>
+<script src="assets/js/content.js?v=8"></script>
+<script src="assets/js/store.js?v=8"></script>
+<script src="assets/js/audio.js?v=8"></script>
+<script src="assets/js/sync.js?v=8"></script>
+<script src="assets/js/app.js?v=8"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {

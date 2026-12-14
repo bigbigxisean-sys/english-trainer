@@ -310,3 +310,10 @@ a { color: var(--accent); }
 .clip-seek { width: 100%; margin: 8px 0; accent-color: var(--accent); }
 .clipbar audio { width: 100%; margin-top: 8px; }
 .clipbar .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* 只播放不显示的 audio：不能用 display:none —— iOS Safari 对未渲染的媒体元素不播放 */
+.ghost-audio { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; pointer-events: none; left: -9999px; }
+
+/* 环 3 的 30 秒调整块 */
+.adjust-box { border: 1px solid var(--border, #e5e7eb); border-left: 3px solid #f59e0b; background: #fffbeb; border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+.adjust-box label { font-size: 12px; color: #6b7280; }
