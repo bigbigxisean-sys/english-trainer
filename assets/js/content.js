@@ -150,247 +150,247 @@ const BENCH = {
 /* ---------- 内置材料的音频（edge-tts 预生成，assets/audio/）---------- */
 const MATERIAL_AUDIO = {
  "a2-1": {
-  "a": "assets/audio/a2-1.mp3",
+  "a": "assets/audio/a2-1.mp3?v=11",
   "n": "en-US-AriaNeural",
   "s": [
-   "assets/audio/a2-1-s1.mp3",
-   "assets/audio/a2-1-s2.mp3",
-   "assets/audio/a2-1-s3.mp3",
-   "assets/audio/a2-1-s4.mp3",
-   "assets/audio/a2-1-s5.mp3"
+   "assets/audio/a2-1-s1.mp3?v=11",
+   "assets/audio/a2-1-s2.mp3?v=11",
+   "assets/audio/a2-1-s3.mp3?v=11",
+   "assets/audio/a2-1-s4.mp3?v=11",
+   "assets/audio/a2-1-s5.mp3?v=11"
   ]
  },
  "a2-2": {
-  "a": "assets/audio/a2-2.mp3",
+  "a": "assets/audio/a2-2.mp3?v=11",
   "n": "en-US-GuyNeural",
   "s": [
-   "assets/audio/a2-2-s1.mp3",
-   "assets/audio/a2-2-s2.mp3",
-   "assets/audio/a2-2-s3.mp3",
-   "assets/audio/a2-2-s4.mp3"
+   "assets/audio/a2-2-s1.mp3?v=11",
+   "assets/audio/a2-2-s2.mp3?v=11",
+   "assets/audio/a2-2-s3.mp3?v=11",
+   "assets/audio/a2-2-s4.mp3?v=11"
   ]
  },
  "a2-3": {
-  "a": "assets/audio/a2-3.mp3",
+  "a": "assets/audio/a2-3.mp3?v=11",
   "n": "en-GB-SoniaNeural",
   "s": [
-   "assets/audio/a2-3-s1.mp3",
-   "assets/audio/a2-3-s2.mp3",
-   "assets/audio/a2-3-s3.mp3",
-   "assets/audio/a2-3-s4.mp3",
-   "assets/audio/a2-3-s5.mp3"
+   "assets/audio/a2-3-s1.mp3?v=11",
+   "assets/audio/a2-3-s2.mp3?v=11",
+   "assets/audio/a2-3-s3.mp3?v=11",
+   "assets/audio/a2-3-s4.mp3?v=11",
+   "assets/audio/a2-3-s5.mp3?v=11"
   ]
  },
  "a2-4": {
-  "a": "assets/audio/a2-4.mp3",
+  "a": "assets/audio/a2-4.mp3?v=11",
   "n": "en-US-JennyNeural",
   "s": [
-   "assets/audio/a2-4-s1.mp3",
-   "assets/audio/a2-4-s2.mp3",
-   "assets/audio/a2-4-s3.mp3",
-   "assets/audio/a2-4-s4.mp3",
-   "assets/audio/a2-4-s5.mp3"
+   "assets/audio/a2-4-s1.mp3?v=11",
+   "assets/audio/a2-4-s2.mp3?v=11",
+   "assets/audio/a2-4-s3.mp3?v=11",
+   "assets/audio/a2-4-s4.mp3?v=11",
+   "assets/audio/a2-4-s5.mp3?v=11"
   ]
  },
  "a2-5": {
-  "a": "assets/audio/a2-5.mp3",
+  "a": "assets/audio/a2-5.mp3?v=11",
   "n": "en-US-AriaNeural",
   "s": [
-   "assets/audio/a2-5-s1.mp3",
-   "assets/audio/a2-5-s2.mp3",
-   "assets/audio/a2-5-s3.mp3",
-   "assets/audio/a2-5-s4.mp3",
-   "assets/audio/a2-5-s5.mp3"
+   "assets/audio/a2-5-s1.mp3?v=11",
+   "assets/audio/a2-5-s2.mp3?v=11",
+   "assets/audio/a2-5-s3.mp3?v=11",
+   "assets/audio/a2-5-s4.mp3?v=11",
+   "assets/audio/a2-5-s5.mp3?v=11"
   ]
  },
  "a2-6": {
-  "a": "assets/audio/a2-6.mp3",
+  "a": "assets/audio/a2-6.mp3?v=11",
   "n": "en-US-GuyNeural",
   "s": [
-   "assets/audio/a2-6-s1.mp3",
-   "assets/audio/a2-6-s2.mp3",
-   "assets/audio/a2-6-s3.mp3",
-   "assets/audio/a2-6-s4.mp3"
+   "assets/audio/a2-6-s1.mp3?v=11",
+   "assets/audio/a2-6-s2.mp3?v=11",
+   "assets/audio/a2-6-s3.mp3?v=11",
+   "assets/audio/a2-6-s4.mp3?v=11"
   ]
  },
  "b1-1": {
-  "a": "assets/audio/b1-1.mp3",
+  "a": "assets/audio/b1-1.mp3?v=11",
   "n": "en-GB-SoniaNeural",
   "s": [
-   "assets/audio/b1-1-s1.mp3",
-   "assets/audio/b1-1-s2.mp3",
-   "assets/audio/b1-1-s3.mp3",
-   "assets/audio/b1-1-s4.mp3"
+   "assets/audio/b1-1-s1.mp3?v=11",
+   "assets/audio/b1-1-s2.mp3?v=11",
+   "assets/audio/b1-1-s3.mp3?v=11",
+   "assets/audio/b1-1-s4.mp3?v=11"
   ]
  },
  "b1-2": {
-  "a": "assets/audio/b1-2.mp3",
+  "a": "assets/audio/b1-2.mp3?v=11",
   "n": "en-US-JennyNeural",
   "s": [
-   "assets/audio/b1-2-s1.mp3",
-   "assets/audio/b1-2-s2.mp3",
-   "assets/audio/b1-2-s3.mp3",
-   "assets/audio/b1-2-s4.mp3"
+   "assets/audio/b1-2-s1.mp3?v=11",
+   "assets/audio/b1-2-s2.mp3?v=11",
+   "assets/audio/b1-2-s3.mp3?v=11",
+   "assets/audio/b1-2-s4.mp3?v=11"
   ]
  },
  "b1-3": {
-  "a": "assets/audio/b1-3.mp3",
+  "a": "assets/audio/b1-3.mp3?v=11",
   "n": "en-US-AriaNeural",
   "s": [
-   "assets/audio/b1-3-s1.mp3",
-   "assets/audio/b1-3-s2.mp3",
-   "assets/audio/b1-3-s3.mp3",
-   "assets/audio/b1-3-s4.mp3",
-   "assets/audio/b1-3-s5.mp3"
+   "assets/audio/b1-3-s1.mp3?v=11",
+   "assets/audio/b1-3-s2.mp3?v=11",
+   "assets/audio/b1-3-s3.mp3?v=11",
+   "assets/audio/b1-3-s4.mp3?v=11",
+   "assets/audio/b1-3-s5.mp3?v=11"
   ]
  },
  "b1-4": {
-  "a": "assets/audio/b1-4.mp3",
+  "a": "assets/audio/b1-4.mp3?v=11",
   "n": "en-US-GuyNeural",
   "s": [
-   "assets/audio/b1-4-s1.mp3",
-   "assets/audio/b1-4-s2.mp3",
-   "assets/audio/b1-4-s3.mp3",
-   "assets/audio/b1-4-s4.mp3"
+   "assets/audio/b1-4-s1.mp3?v=11",
+   "assets/audio/b1-4-s2.mp3?v=11",
+   "assets/audio/b1-4-s3.mp3?v=11",
+   "assets/audio/b1-4-s4.mp3?v=11"
   ]
  },
  "b1-5": {
-  "a": "assets/audio/b1-5.mp3",
+  "a": "assets/audio/b1-5.mp3?v=11",
   "n": "en-GB-SoniaNeural",
   "s": [
-   "assets/audio/b1-5-s1.mp3",
-   "assets/audio/b1-5-s2.mp3",
-   "assets/audio/b1-5-s3.mp3",
-   "assets/audio/b1-5-s4.mp3"
+   "assets/audio/b1-5-s1.mp3?v=11",
+   "assets/audio/b1-5-s2.mp3?v=11",
+   "assets/audio/b1-5-s3.mp3?v=11",
+   "assets/audio/b1-5-s4.mp3?v=11"
   ]
  },
  "b1-6": {
-  "a": "assets/audio/b1-6.mp3",
+  "a": "assets/audio/b1-6.mp3?v=11",
   "n": "en-US-JennyNeural",
   "s": [
-   "assets/audio/b1-6-s1.mp3",
-   "assets/audio/b1-6-s2.mp3",
-   "assets/audio/b1-6-s3.mp3",
-   "assets/audio/b1-6-s4.mp3"
+   "assets/audio/b1-6-s1.mp3?v=11",
+   "assets/audio/b1-6-s2.mp3?v=11",
+   "assets/audio/b1-6-s3.mp3?v=11",
+   "assets/audio/b1-6-s4.mp3?v=11"
   ]
  },
  "b2-1": {
-  "a": "assets/audio/b2-1.mp3",
+  "a": "assets/audio/b2-1.mp3?v=11",
   "n": "en-US-AriaNeural",
   "s": [
-   "assets/audio/b2-1-s1.mp3",
-   "assets/audio/b2-1-s2.mp3",
-   "assets/audio/b2-1-s3.mp3",
-   "assets/audio/b2-1-s4.mp3",
-   "assets/audio/b2-1-s5.mp3"
+   "assets/audio/b2-1-s1.mp3?v=11",
+   "assets/audio/b2-1-s2.mp3?v=11",
+   "assets/audio/b2-1-s3.mp3?v=11",
+   "assets/audio/b2-1-s4.mp3?v=11",
+   "assets/audio/b2-1-s5.mp3?v=11"
   ]
  },
  "b2-2": {
-  "a": "assets/audio/b2-2.mp3",
+  "a": "assets/audio/b2-2.mp3?v=11",
   "n": "en-US-GuyNeural",
   "s": [
-   "assets/audio/b2-2-s1.mp3",
-   "assets/audio/b2-2-s2.mp3",
-   "assets/audio/b2-2-s3.mp3",
-   "assets/audio/b2-2-s4.mp3"
+   "assets/audio/b2-2-s1.mp3?v=11",
+   "assets/audio/b2-2-s2.mp3?v=11",
+   "assets/audio/b2-2-s3.mp3?v=11",
+   "assets/audio/b2-2-s4.mp3?v=11"
   ]
  },
  "b2-3": {
-  "a": "assets/audio/b2-3.mp3",
+  "a": "assets/audio/b2-3.mp3?v=11",
   "n": "en-GB-SoniaNeural",
   "s": [
-   "assets/audio/b2-3-s1.mp3",
-   "assets/audio/b2-3-s2.mp3",
-   "assets/audio/b2-3-s3.mp3",
-   "assets/audio/b2-3-s4.mp3"
+   "assets/audio/b2-3-s1.mp3?v=11",
+   "assets/audio/b2-3-s2.mp3?v=11",
+   "assets/audio/b2-3-s3.mp3?v=11",
+   "assets/audio/b2-3-s4.mp3?v=11"
   ]
  },
  "b2-4": {
-  "a": "assets/audio/b2-4.mp3",
+  "a": "assets/audio/b2-4.mp3?v=11",
   "n": "en-US-JennyNeural",
   "s": [
-   "assets/audio/b2-4-s1.mp3",
-   "assets/audio/b2-4-s2.mp3",
-   "assets/audio/b2-4-s3.mp3",
-   "assets/audio/b2-4-s4.mp3",
-   "assets/audio/b2-4-s5.mp3"
+   "assets/audio/b2-4-s1.mp3?v=11",
+   "assets/audio/b2-4-s2.mp3?v=11",
+   "assets/audio/b2-4-s3.mp3?v=11",
+   "assets/audio/b2-4-s4.mp3?v=11",
+   "assets/audio/b2-4-s5.mp3?v=11"
   ]
  },
  "b2-5": {
-  "a": "assets/audio/b2-5.mp3",
+  "a": "assets/audio/b2-5.mp3?v=11",
   "n": "en-US-AriaNeural",
   "s": [
-   "assets/audio/b2-5-s1.mp3",
-   "assets/audio/b2-5-s2.mp3",
-   "assets/audio/b2-5-s3.mp3",
-   "assets/audio/b2-5-s4.mp3"
+   "assets/audio/b2-5-s1.mp3?v=11",
+   "assets/audio/b2-5-s2.mp3?v=11",
+   "assets/audio/b2-5-s3.mp3?v=11",
+   "assets/audio/b2-5-s4.mp3?v=11"
   ]
  },
  "b2-6": {
-  "a": "assets/audio/b2-6.mp3",
+  "a": "assets/audio/b2-6.mp3?v=11",
   "n": "en-US-GuyNeural",
   "s": [
-   "assets/audio/b2-6-s1.mp3",
-   "assets/audio/b2-6-s2.mp3",
-   "assets/audio/b2-6-s3.mp3",
-   "assets/audio/b2-6-s4.mp3"
+   "assets/audio/b2-6-s1.mp3?v=11",
+   "assets/audio/b2-6-s2.mp3?v=11",
+   "assets/audio/b2-6-s3.mp3?v=11",
+   "assets/audio/b2-6-s4.mp3?v=11"
   ]
  },
  "c1-1": {
-  "a": "assets/audio/c1-1.mp3",
+  "a": "assets/audio/c1-1.mp3?v=11",
   "n": "en-GB-SoniaNeural",
   "s": [
-   "assets/audio/c1-1-s1.mp3",
-   "assets/audio/c1-1-s2.mp3",
-   "assets/audio/c1-1-s3.mp3"
+   "assets/audio/c1-1-s1.mp3?v=11",
+   "assets/audio/c1-1-s2.mp3?v=11",
+   "assets/audio/c1-1-s3.mp3?v=11"
   ]
  },
  "c1-2": {
-  "a": "assets/audio/c1-2.mp3",
+  "a": "assets/audio/c1-2.mp3?v=11",
   "n": "en-US-JennyNeural",
   "s": [
-   "assets/audio/c1-2-s1.mp3",
-   "assets/audio/c1-2-s2.mp3",
-   "assets/audio/c1-2-s3.mp3",
-   "assets/audio/c1-2-s4.mp3"
+   "assets/audio/c1-2-s1.mp3?v=11",
+   "assets/audio/c1-2-s2.mp3?v=11",
+   "assets/audio/c1-2-s3.mp3?v=11",
+   "assets/audio/c1-2-s4.mp3?v=11"
   ]
  },
  "c1-3": {
-  "a": "assets/audio/c1-3.mp3",
+  "a": "assets/audio/c1-3.mp3?v=11",
   "n": "en-US-AriaNeural",
   "s": [
-   "assets/audio/c1-3-s1.mp3",
-   "assets/audio/c1-3-s2.mp3",
-   "assets/audio/c1-3-s3.mp3",
-   "assets/audio/c1-3-s4.mp3"
+   "assets/audio/c1-3-s1.mp3?v=11",
+   "assets/audio/c1-3-s2.mp3?v=11",
+   "assets/audio/c1-3-s3.mp3?v=11",
+   "assets/audio/c1-3-s4.mp3?v=11"
   ]
  },
  "c1-4": {
-  "a": "assets/audio/c1-4.mp3",
+  "a": "assets/audio/c1-4.mp3?v=11",
   "n": "en-US-GuyNeural",
   "s": [
-   "assets/audio/c1-4-s1.mp3",
-   "assets/audio/c1-4-s2.mp3",
-   "assets/audio/c1-4-s3.mp3"
+   "assets/audio/c1-4-s1.mp3?v=11",
+   "assets/audio/c1-4-s2.mp3?v=11",
+   "assets/audio/c1-4-s3.mp3?v=11"
   ]
  },
  "c1-5": {
-  "a": "assets/audio/c1-5.mp3",
+  "a": "assets/audio/c1-5.mp3?v=11",
   "n": "en-GB-SoniaNeural",
   "s": [
-   "assets/audio/c1-5-s1.mp3",
-   "assets/audio/c1-5-s2.mp3",
-   "assets/audio/c1-5-s3.mp3"
+   "assets/audio/c1-5-s1.mp3?v=11",
+   "assets/audio/c1-5-s2.mp3?v=11",
+   "assets/audio/c1-5-s3.mp3?v=11"
   ]
  },
  "c1-6": {
-  "a": "assets/audio/c1-6.mp3",
+  "a": "assets/audio/c1-6.mp3?v=11",
   "n": "en-US-JennyNeural",
   "s": [
-   "assets/audio/c1-6-s1.mp3",
-   "assets/audio/c1-6-s2.mp3",
-   "assets/audio/c1-6-s3.mp3",
-   "assets/audio/c1-6-s4.mp3"
+   "assets/audio/c1-6-s1.mp3?v=11",
+   "assets/audio/c1-6-s2.mp3?v=11",
+   "assets/audio/c1-6-s3.mp3?v=11",
+   "assets/audio/c1-6-s4.mp3?v=11"
   ]
  }
 };

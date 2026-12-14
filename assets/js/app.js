@@ -786,7 +786,7 @@ function runPlacement() {
         <span class="play-count" id="pCount">已听 0/3</span>
       </div>
       <p class="xs sec mt6">原声播放（不依赖浏览器语音包）。听不清就再点一次，最多 3 遍</p>
-      <audio id="pAudio" src="assets/audio/placement-${i + 1}.mp3" preload="auto" class="ghost-audio"></audio>
+      <audio id="pAudio" src="assets/audio/placement-${i + 1}.mp3?v=11" preload="auto" class="ghost-audio"></audio>
       <textarea id="pInput" rows="3" placeholder="Type what you hear..."></textarea>
       <div class="row mt16">
         <button class="btn btn-primary" id="pNext">下一句</button>
@@ -1059,7 +1059,7 @@ function renderAssess() {
       <button class="btn btn-outline btn-sm" id="benchReset">重来</button>
       <span class="xs sec" id="benchPlayHint">这一段的语速和口音跟训练材料不同，专测「换个人说还听不听得懂」</span>
     </div>
-    <audio id="benchAudio" src="${BENCH.audio}" preload="metadata" class="ghost-audio"></audio>
+    <audio id="benchAudio" src="${BENCH.audio}" preload="auto" class="ghost-audio"></audio>
     <textarea id="benchInput" rows="4" placeholder="把你听到的写下来；听不清的地方就写你听到的音（比如 gonna、sumthin）"></textarea>
     <div class="row mt10">
       <button class="btn btn-outline btn-sm" id="benchCheck">比对并算分</button>
