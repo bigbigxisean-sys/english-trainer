@@ -286,8 +286,18 @@ function playSeg(src, rate) {
     el.playbackRate = rate || 1;
     const done = () => { el.onended = null; el.onerror = null; resolve(); };
     el.onended = done;
-    el.onerror = () => { Toast('这句的音频没加载出来'); done(); };
-    el.play().catch(() => done());
+    el.onerror = () => {
+      const code = el.error && el.error.code;
+      Toast(code === 4 ? '这句音频格式放不了（换浏览器或告诉我）' : '这句的音频没加载出来：检查网络后刷新页面');
+      done();
+    };
+    el.play().catch((err) => {
+      const name = (err && err.name) || '';
+      if (name === 'NotAllowedError') Toast('浏览器拦了这次播放，再点一次按钮');
+      else if (name === 'NotSupportedError') Toast('这句音频的格式不被支持：' + src);
+      else Toast('播放失败：' + name);
+      done();
+    });
   });
 }
 

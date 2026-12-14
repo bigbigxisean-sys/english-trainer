@@ -50,6 +50,28 @@ const Store = (function () {
     if (!state || !state.profile) state = blank();
   } catch (e) { state = blank(); }
 
+  /* 把内联材料的最新字段（audio / audioName / segs / text）同步进已存状态。
+     本地缓存是早期版本建的，里面没有 audio/segs，会导致环 1 逐句退回浏览器语音合成（常常没声音）。*/
+  function syncMaterials() {
+    if (!state || !Array.isArray(state.materials) || typeof MATERIALS === 'undefined') return;
+    const fresh = new Map(MATERIALS.map(m => [m.id, m]));
+    state.materials.forEach(m => {
+      const f = fresh.get(m.id);
+      if (!f) return;
+      if (f.text) m.text = f.text;
+      if (f.title) m.title = f.title;
+      if (f.level) m.level = f.level;
+      if (f.audio) { m.audio = f.audio; m.audioName = f.audioName; }
+      if (f.segs && f.segs.length) m.segs = f.segs;
+    });
+    fresh.forEach((f, id) => {
+      if (!state.materials.some(m => m.id === id)) state.materials.push({ ...f, uses: 0, lastUsed: null });
+    });
+    if (!Array.isArray(state.assessments)) state.assessments = [];
+    if (!state.meta) state.meta = {};
+  }
+  syncMaterials();
+
   function save() {
     state.meta = state.meta || {};
     state.meta.updatedAt = Date.now();
@@ -62,6 +84,7 @@ const Store = (function () {
   function replaceState(obj) {
     if (!obj || !obj.profile) return false;
     state = obj;
+    syncMaterials();
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
     return true;
   }
