@@ -346,6 +346,8 @@ $('#r1Submit').addEventListener('click', () => {
     <div class="result-stat"><div class="k">漏掉</div><div class="v" style="color:var(--red)">${rows.length}</div></div>
     <div class="result-stat"><div class="k">多写</div><div class="v">${d.ops.filter(o => o.t === 'extra').length}</div></div>`;
 
+  $('#r1Diff').innerHTML = renderDiffLine(d.ops);
+
   $('#r1Miss').innerHTML = rows.length ? rows.map((o, k) => {
     const guess = guessTag(o.w, mat.text);
     tags[guess] = (tags[guess] || 0) + 1;
@@ -372,7 +374,6 @@ $('#r1Submit').addEventListener('click', () => {
 
   $('#r1Result').classList.remove('hide');
   $('#matTextWrap').classList.remove('hide');
-  $('#r1Result').querySelector('.diff-line')?.remove();
 
   const tagsFinal = collectTags();
   Store.patchSession(Store.today(), {
@@ -392,6 +393,37 @@ function collectTags() {
     if (on) out[on.dataset.tag] = (out[on.dataset.tag] || 0) + 1;
   });
   return out;
+}
+
+/* 把逐词差异画回原句顺序：听对的词淡显；听错的词就地划掉、正确词紧跟在同一位置；纯漏的词标红 */
+function renderDiffLine(ops) {
+  const out = [];
+  let i = 0;
+  const esc1 = (s) => esc(s);
+  while (i < ops.length) {
+    const o = ops[i];
+    if (o.t === 'same') { out.push(`<span class="dw">${esc1(o.w)}</span>`); i++; continue; }
+
+    if (o.t === 'extra') {
+      const ex = [];
+      while (i < ops.length && ops[i].t === 'extra') { ex.push(ops[i].w); i++; }
+      const ms = [];
+      while (i < ops.length && ops[i].t === 'miss') { ms.push(ops[i].w); i++; }
+      const n = Math.max(ex.length, ms.length);
+      for (let k = 0; k < n; k++) {
+        const wrong = ex[k] !== undefined ? `<s class="dw-extra">${esc1(ex[k])}</s>` : '';
+        const right = ms[k] !== undefined ? `<b class="dw-miss">${esc1(ms[k])}</b>` : '';
+        out.push(`<span class="dw pair">${wrong}${wrong && right ? '<span class="arrow">→</span>' : ''}${right}</span>`);
+      }
+      continue;
+    }
+
+    /* 连续漏词：没有对应写法，直接标红 */
+    const ms = [];
+    while (i < ops.length && ops[i].t === 'miss') { ms.push(ops[i].w); i++; }
+    ms.forEach(w => out.push(`<span class="dw pair"><b class="dw-miss">${esc1(w)}</b></span>`));
+  }
+  return out.join(' ');
 }
 
 const TAG_LIST = ['弱读', '连读', '词尾', '数字', '专名', '生词'];
