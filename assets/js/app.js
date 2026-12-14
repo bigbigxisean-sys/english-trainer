@@ -785,6 +785,8 @@ function runPlacement() {
         <button class="play-btn" id="pPlay">▶</button>
         <span class="play-count" id="pCount">已听 0/3</span>
       </div>
+      <p class="xs sec mt6">原声播放（不依赖浏览器语音包）。听不清就再点一次，最多 3 遍</p>
+      <audio id="pAudio" src="assets/audio/placement-${i + 1}.mp3" preload="auto" class="ghost-audio"></audio>
       <textarea id="pInput" rows="3" placeholder="Type what you hear..."></textarea>
       <div class="row mt16">
         <button class="btn btn-primary" id="pNext">下一句</button>
@@ -794,7 +796,16 @@ function runPlacement() {
       if (plays >= 3) { Toast('最多 3 遍'); return; }
       plays++;
       $('#pCount').textContent = `已听 ${plays}/3`;
-      await TTS.playSentence(item.text, { rate: 0.95 });
+      const a = $('#pAudio');
+      a.currentTime = 0;
+      a.playbackRate = 0.95;
+      try {
+        await a.play();
+      } catch (e) {
+        /* 原声放不出来才退回 TTS；TTS 也没英文语音就明说，别静默 */
+        if (ttsReady()) await TTS.playSentence(item.text, { rate: 0.95 });
+        else Toast('这一句的音频没加载出来：检查网络后刷新；或到设置里给浏览器装英文语音包');
+      }
     });
     $('#pInput').addEventListener('input', e => { typed = e.target.value; });
     $('#pNext').addEventListener('click', () => {
