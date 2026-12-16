@@ -1,15 +1,18 @@
 /* Service Worker — 离线可用 + 首屏快 */
-const CACHE = 'eng-trainer-v16';
+const CACHE = 'eng-trainer-v17';
 const CORE = [
   './',
   './index.html',
   './manifest.json',
-  './assets/css/app.css?v=15',
-  './assets/js/content.js?v=15',
-  './assets/js/store.js?v=15',
-  './assets/js/audio.js?v=15',
-  './assets/js/app.js?v=15',
-  './assets/icon.svg'
+  './assets/css/app.css?v=16',
+  './assets/js/content.js?v=16',
+  './assets/js/store.js?v=16',
+  './assets/js/audio.js?v=16',
+  './assets/js/app.js?v=16',
+  './assets/icon.svg',
+  './assets/icon-180.png',
+  './assets/icon-192.png',
+  './assets/icon-512.png'
 ];
 
 self.addEventListener('install', e => {
