@@ -1500,6 +1500,54 @@ function renderSettings() {
   $('#placementInfo').textContent = pl
     ? `上一次校准：${pl.date} · 总分 ${pl.score}% · A2 ${pl.tiers.t1}% / B1 ${pl.tiers.t2}% / B2 ${pl.tiers.t3}% / C1 ${pl.tiers.t4}%`
     : '还没做过校准测试。';
+
+  refreshMicList();
+}
+
+/* ---------- 麦克风选择 + 实测 ---------- */
+async function refreshMicList() {
+  const sel = $('#setMic');
+  if (!sel) return;
+  const cur = Rec.getDevice();
+  const devs = await Rec.listInputs();
+  sel.innerHTML = '<option value="">系统默认</option>' + devs.map((d, i) =>
+    `<option value="${esc(d.deviceId)}">${esc(d.label || ('麦克风 ' + (i + 1)))}</option>`).join('');
+  sel.value = devs.some(d => d.deviceId === cur) ? cur : '';
+  if (!devs.length) sel.innerHTML = '<option value="">（浏览器没列出麦克风）</option>';
+}
+
+let micTesting = false;
+if ($('#setMic')) {
+  $('#setMic').addEventListener('change', () => {
+    Rec.setDevice($('#setMic').value);
+    const name = $('#setMic').selectedOptions[0] ? $('#setMic').selectedOptions[0].textContent : '系统默认';
+    $('#micHint').textContent = `已选「${name}」—— 点「测试麦克风」确认有没有声（选系统默认时，设备名要等测试完才能显示）`;
+  });
+
+  $('#micTest').addEventListener('click', async () => {
+    if (micTesting) return;
+    const hint = $('#micHint'), btn = $('#micTest');
+    if (!Rec.supported) { hint.textContent = '此浏览器不支持录音，请用 Chrome / Safari'; return; }
+    micTesting = true; btn.disabled = true;
+    try {
+      await Rec.start();
+      await refreshMicList();          // 授权后设备名才可读
+      hint.textContent = `正在用：${Rec.openedLabel || '系统默认麦克风'} —— 现在对着麦克风说话`;
+      startMicWatch('#micHint');
+      await new Promise(r => setTimeout(r, 5000));
+      const r = await Rec.stop();
+      stopMicWatch();
+      const bad = judgeRecording(r);
+      hint.innerHTML = bad
+        ? `<b style="color:var(--red)">${esc(bad)}</b> · 当前设备：${esc(Rec.openedLabel || '系统默认')}`
+        : `<b style="color:var(--green)">测试通过</b> · 峰值 ${Math.round((r.peak || 0) * 100)}% · 设备：${esc(Rec.openedLabel || '系统默认')}`;
+    } catch (e) {
+      stopMicWatch();
+      hint.innerHTML = `<b style="color:var(--red)">${esc(Rec.micErrorName(e))}</b>`;
+    } finally {
+      micTesting = false; btn.disabled = false;
+    }
+  });
 }
 
 $('#setSave').addEventListener('click', () => {

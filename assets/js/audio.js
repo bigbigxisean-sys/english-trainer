@@ -99,8 +99,20 @@ const TTS = (function () {
 const Rec = (function () {
   let mediaRecorder = null, chunks = [], stream = null, startedAt = 0;
   let ctx = null, analyser = null, buf = null, poller = null;
-  let peak = 0, level = 0;
+  let peak = 0, level = 0, openedLabel = '';
   let supported = !!(navigator.mediaDevices && window.MediaRecorder);
+
+  /* 麦克风选择：记住用户选的输入设备，没选就用系统默认 */
+  const MIC_KEY = 'eng_mic_device';
+  function getDevice() { try { return localStorage.getItem(MIC_KEY) || ''; } catch (e) { return ''; } }
+  function setDevice(id) { try { id ? localStorage.setItem(MIC_KEY, id) : localStorage.removeItem(MIC_KEY); } catch (e) {} }
+  async function listInputs() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+    try {
+      const ds = await navigator.mediaDevices.enumerateDevices();
+      return ds.filter(d => d.kind === 'audioinput');
+    } catch (e) { return []; }
+  }
 
   const MIMES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', ''];
 
@@ -120,7 +132,19 @@ const Rec = (function () {
 
   async function start() {
     if (!supported) throw new Error('此浏览器不支持录音');
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const devId = getDevice();
+    const base = { echoCancellation: true, noiseSuppression: true };
+    if (devId) base.deviceId = { exact: devId };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: base });
+    } catch (e) {
+      /* 记住的设备已拔掉或换了 id：清掉偏好，退回系统默认再试一次 */
+      if (devId && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
+        setDevice('');
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } else throw e;
+    }
+    try { const tr = stream.getAudioTracks()[0]; openedLabel = tr ? (tr.label || '') : ''; } catch (e) { openedLabel = ''; }
     chunks = []; peak = 0; level = 0;
     const mime = pickMime();
     mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -175,6 +199,8 @@ const Rec = (function () {
   }
   return {
     start, stop, cancel, micErrorName,
+    listInputs, getDevice, setDevice,
+    get openedLabel() { return openedLabel; },
     get supported() { return supported; },
     get active() { return mediaRecorder && mediaRecorder.state === 'recording'; },
     get level() { return level; },

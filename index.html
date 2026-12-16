@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="听说训练">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="assets/css/app.css?v=16">
+<link rel="stylesheet" href="assets/css/app.css?v=17">
 </head>
 <body>
 
@@ -410,6 +410,16 @@
       <div class="form-hint" id="placementInfo"></div>
     </div>
 
+    <div class="card" id="micCard">
+      <div class="card-title">🎤 麦克风</div>
+      <p class="card-sub mt6 mb10">电脑里有多支麦克风（显示器、摄像头、虚拟音频）时，系统默认可能落在了没插或不出声的那支。这里选哪支，录音就用哪支。</p>
+      <div class="form-group"><label>输入设备</label><select id="setMic"><option value="">系统默认</option></select></div>
+      <div class="row">
+        <button class="btn btn-primary btn-sm" id="micTest">测试麦克风（说句话）</button>
+      </div>
+      <div class="form-hint" id="micHint">点「测试麦克风」，对着说话，看电平有没有动。</div>
+    </div>
+
     <div class="card" id="syncCard">
       <div class="card-title">☁️ 云端同步</div>
       <p class="card-sub mt6 mb10">填一次服务器地址和密钥，之后任何手机/电脑打开都读同一份进度。不填也能用，只是各设备独立。</p>
@@ -455,11 +465,11 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/js/content.js?v=16"></script>
-<script src="assets/js/store.js?v=16"></script>
-<script src="assets/js/audio.js?v=16"></script>
-<script src="assets/js/sync.js?v=16"></script>
-<script src="assets/js/app.js?v=16"></script>
+<script src="assets/js/content.js?v=17"></script>
+<script src="assets/js/store.js?v=17"></script>
+<script src="assets/js/audio.js?v=17"></script>
+<script src="assets/js/sync.js?v=17"></script>
+<script src="assets/js/app.js?v=17"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
