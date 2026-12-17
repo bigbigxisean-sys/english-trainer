@@ -1731,8 +1731,8 @@ async function refreshMicList() {
 
 let micTesting = false;
 const ASR_INFO = {
-  base: '标准模型 base.en：本机转写更准（口音、连读更稳），每 28 秒录音约需 13 秒分析。模型约 77MB，首次使用从国内镜像下载一次，之后缓存在本机、可离线用。',
-  tiny: '极速模型 tiny.en：分析快约 2 倍，看词数/停顿趋势够用；口音重时转写与跟读比对会差一些。模型约 41MB。'
+  base: '标准模型 base.en：本机转写更准（口音、连读更稳），每 28 秒录音约需 13 秒分析。模型随本站托管（models/ 目录），第一次用会拉进浏览器缓存（约 77MB，只下一次），之后离线可用。',
+  tiny: '极速模型 tiny.en：分析快约 2 倍，看词数/停顿趋势够用；口音重时转写与跟读比对会差一些。模型约 41MB，同样随本站托管。'
 };
 if ($('#setAsr')) {
   $('#setAsr').addEventListener('change', () => {

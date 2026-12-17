@@ -25,12 +25,17 @@ const Speech = (function () {
   async function loadModule() {
     if (mod) return mod;
     mod = await import('./vendor/transformers.min.js');
-    mod.env.remoteHost = 'https://hf-mirror.com';       // 国内镜像；官方 huggingface.co 在大陆不可达
     mod.env.allowLocalModels = false;
     mod.env.useBrowserCache = true;
     mod.env.backends.onnx.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/';
     mod.env.backends.onnx.wasm.numThreads = 1;           // 没开跨源隔离时多线程会失败
     return mod;
+  }
+
+  /* 模型来源：先本站（models/ 目录，国内直连最稳），失败再退镜像。
+     hf-mirror 有时会把大文件 302 回 huggingface.co、也可能 429 限流，所以不能只靠它。 */
+  function modelHosts() {
+    return [new URL('models/', document.baseURI).href, 'https://hf-mirror.com'];
   }
 
   async function ensure(onProgress) {
@@ -40,26 +45,39 @@ const Speech = (function () {
     pipeKey = key;
     loadingPromise = (async () => {
       const T = await loadModule();
-      const files = {};
-      let lastTick = 0;
-      const p = await T.pipeline('automatic-speech-recognition', MODELS[key].id, {
-        dtype: 'q8',
-        progress_callback: e => {
-          if (!onProgress) return;
-          if (e && e.status === 'progress' && e.file && e.total) {
-            files[e.file] = { loaded: Math.min(e.loaded, e.total), total: e.total };
-            const now = Date.now();
-            if (now - lastTick < 500) return;
-            lastTick = now;
-            let l = 0, t = 0;
-            Object.keys(files).forEach(f => { l += files[f].loaded; t += files[f].total; });
-            onProgress({ stage: 'download', pct: t ? Math.round(l / t * 100) : 0, file: e.file });
+      const hosts = modelHosts();
+      let lastErr = null;
+      for (let h = 0; h < hosts.length; h++) {
+        T.env.remoteHost = hosts[h];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const files = {};
+            let lastTick = 0;
+            const p = await T.pipeline('automatic-speech-recognition', MODELS[key].id, {
+              dtype: 'q8',
+              progress_callback: e => {
+                if (!onProgress) return;
+                if (e && e.status === 'progress' && e.file && e.total) {
+                  files[e.file] = { loaded: Math.min(e.loaded, e.total), total: e.total };
+                  const now = Date.now();
+                  if (now - lastTick < 500) return;
+                  lastTick = now;
+                  let l = 0, t = 0;
+                  Object.keys(files).forEach(f => { l += files[f].loaded; t += files[f].total; });
+                  onProgress({ stage: 'download', pct: t ? Math.round(l / t * 100) : 0, file: e.file });
+                }
+              }
+            });
+            pipe = p;
+            loadingPromise = null;
+            return pipe;
+          } catch (err) {
+            lastErr = err;
+            if (attempt === 0) await new Promise(r => setTimeout(r, 1500));
           }
         }
-      });
-      pipe = p;
-      loadingPromise = null;
-      return pipe;
+      }
+      throw lastErr || new Error('识别模型没加载出来');
     })().catch(err => { loadingPromise = null; pipe = null; pipeKey = null; throw err; });
     return loadingPromise;
   }

@@ -1,16 +1,16 @@
 /* Service Worker — 离线可用 + 首屏快 */
-const CACHE = 'eng-trainer-v19';
+const CACHE = 'eng-trainer-v20';
 const CORE = [
   './',
   './index.html',
   './manifest.json',
-  './assets/css/app.css?v=18',
-  './assets/js/content.js?v=18',
-  './assets/js/store.js?v=18',
-  './assets/js/audio.js?v=18',
-  './assets/js/speech.js?v=18',
-  './assets/js/app.js?v=18',
-  './assets/js/vendor/transformers.min.js?v=18',
+  './assets/css/app.css?v=19',
+  './assets/js/content.js?v=19',
+  './assets/js/store.js?v=19',
+  './assets/js/audio.js?v=19',
+  './assets/js/speech.js?v=19',
+  './assets/js/app.js?v=19',
+  './assets/js/vendor/transformers.min.js?v=19',
   './assets/icon.svg',
   './assets/icon-180.png',
   './assets/icon-192.png',
@@ -31,6 +31,9 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
+
+  /* 模型文件（models/）：交给 transformers.js 自己的缓存，Service Worker 不重复存一份 */
+  if (req.url.indexOf('/models/') >= 0) return;
 
   /* 页面导航：网络优先，离线回退缓存 */
   if (req.mode === 'navigate') {
