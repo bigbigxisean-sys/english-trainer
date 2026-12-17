@@ -23,8 +23,8 @@ $('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') cl
 /* ---------- 运行时状态（不持久化）---------- */
 const RT = {
   r1: { plays: {}, rate: 1, done: false },
-  r2: { loops: {}, recording: false, rate: 1, wired: false },
-  r3: { round: 0, timer: null, remain: 0, results: [], rec: false, sr: false, adjust: null },
+  r2: { loops: {}, recording: false, rate: 1, wired: false, refAc: null, lastRes: null },
+  r3: { round: 0, timer: null, remain: 0, results: [], rec: false, sr: false, adjust: null, busy: false },
   r4: { timer: null, sec: 0, running: false },
   review: { deck: [], idx: 0, flipped: false, dirMap: {} }
 };
@@ -568,8 +568,138 @@ $('#r2Rec').addEventListener('click', async () => {
     $('#r2MicHint').textContent = `已录 ${r.duration} 秒 · 峰值 ${Math.round(r.peak * 100)}%`;
     AudioDB.put('r2-' + Store.today(), r.blob).catch(() => {});
     Toast('录音好了，点「原声 ↔ 我的录音」连着听一遍');
+    runR2Analysis(getMat(), r.blob);
   }
 });
+
+/* ============================================================
+   语音分析（环 2 跟读 / 环 3 复述 / 月度独白共用）
+   ============================================================ */
+function asrProgressText(info) {
+  if (!info) return '分析中…';
+  if (info.stage === 'decode') return '解码录音…';
+  if (info.stage === 'download') return `首次使用：下载本机识别模型（只下一次）… ${info.pct != null ? info.pct + '%' : ''}`;
+  if (info.stage === 'model') return '准备识别模型…';
+  if (info.stage === 'transcribe') return `本机转写第 ${info.chunk}/${info.total} 段…（约十几秒一段，音频不上传）`;
+  if (info.stage === 'finish') return '汇总指标…';
+  return '分析中…';
+}
+const fmtSec = s => (s >= 60 ? Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0') : Math.round(s * 10) / 10 + 's');
+
+function asrPanelHTML(title, res, extraRight) {
+  const f0 = res.f0;
+  return `<div class="asr-panel">
+    <div class="between mb6">
+      <b class="small">${esc(title)}</b>
+      <span class="xs sec">${esc((Speech.MODELS[res.model] || Speech.MODELS.base).label)} · 本机识别 ${res.dur} 秒</span>
+    </div>
+    <div class="asr-grid">
+      <div class="asr-stat"><div class="k">说出的词数</div><div class="v mono">${res.words}</div><div class="s">自动转写计数</div></div>
+      <div class="asr-stat"><div class="k">≥2 秒停顿</div><div class="v mono" style="color:${res.pauses2 ? 'var(--orange)' : 'var(--green)'}">${res.pauses2}</div><div class="s">≥1 秒 ${res.pauses1 + res.pauses2} 次</div></div>
+      <div class="asr-stat"><div class="k">WPM</div><div class="v mono">${res.wpm}</div><div class="s">按整段计时</div></div>
+      <div class="asr-stat"><div class="k">有效语速</div><div class="v mono">${res.articulation}</div><div class="s">扣除停顿</div></div>
+      <div class="asr-stat"><div class="k">填充词</div><div class="v mono">${res.fillers}</div><div class="s">um / uh / er…</div></div>
+      <div class="asr-stat"><div class="k">内容覆盖</div><div class="v mono">${res.coverage == null ? '—' : res.coverage + '%'}</div><div class="s">材料实词出现率</div></div>
+      <div class="asr-stat"><div class="k">语调幅度</div><div class="v mono">${f0 ? f0.range : '—'}</div><div class="s">半音${f0 ? ' · 起伏 ' + f0.std : ''}</div></div>
+    </div>
+    ${extraRight || ''}
+    ${res.pauses && res.pauses.length ? `<div class="xs sec mb6">停顿位置：${res.pauses.map(p => fmtSec(p.t) + ' 停 ' + fmtSec(p.len)).join(' · ')}</div>` : ''}
+    ${f0 && f0.contour && f0.contour.length > 3 ? pitchSpark(f0) : ''}
+    <details class="mt6"><summary class="xs sec">转写文本（核对用）</summary><div class="small mt6">${esc(res.text || '（没识别到内容）')}</div></details>
+    <div class="xs sec mt6">词数、停顿由本机 Whisper 识别 + 能量分段算出，不是手填；识别会把口音重、说错的词转成别的词——看趋势，别纠结单个数字。</div>
+  </div>`;
+}
+
+/* 音高轮廓 sparkline：以中位音高为 0，看起伏 */
+function pitchSpark(f0) {
+  const pts = f0.contour;
+  const W = 520, H = 54, pad = 6;
+  const maxAbs = Math.max(3, ...pts.map(p => Math.abs(p[1])));
+  const n = pts.length;
+  const X = i => pad + i * (W - pad * 2) / (n - 1);
+  const Y = st => H / 2 - (st / maxAbs) * (H / 2 - pad);
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+  return `<svg class="asr-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="音高轮廓">
+    <line x1="${pad}" y1="${H / 2}" x2="${W - pad}" y2="${H / 2}" stroke="#e5e7eb" stroke-width="1"/>
+    <path d="${d}" fill="none" stroke="#ea580c" stroke-width="1.8" stroke-linejoin="round"/>
+  </svg>
+  <div class="xs sec" style="margin-top:-2px">音高轮廓（中间线 = 你的中位音高 ${f0.median} Hz，上下各 ${maxAbs} 半音；线越平 = 语调越平）</div>`;
+}
+
+function renderR2Analysis(res, refAc, mat) {
+  const panel = $('#r2Analysis');
+  if (!panel) return;
+  if (!res || !res.ok) {
+    panel.classList.remove('hide');
+    panel.innerHTML = `<div class="asr-panel"><b class="small">跟读分析没做出来</b><div class="xs sec mt6">${esc(res && res.error ? res.error : '原因不明')}</div></div>`;
+    return;
+  }
+  const al = res.align;
+  const refWpm = refAc ? Math.round(Speech.tokenize(mat.text).length / Math.max(0.5, (refAc.dur - 0.5) / 60)) : null;
+  const maxPause = res.pauses.length ? Math.max(...res.pauses.map(p => p.len)) : 0;
+  const wordsHTML = al ? al.ops.map(o => {
+    if (o.t === 'same') return `<span class="dw">${esc(o.ref)}</span>`;
+    if (o.t === 'miss') return `<b class="dw-miss">${esc(o.ref)}</b>`;
+    if (o.t === 'sub') return `<span class="pair"><s class="dw-extra">${esc(o.ref)}</s><span class="arrow">→</span><b class="dw-sub">${esc(o.hyp)}</b></span>`;
+    return `<s class="dw-extra">${esc(o.hyp)}</s>`;
+  }).join(' ') : '';
+  const rows = [
+    `<div class="asr-stat"><div class="k">与原文一致</div><div class="v mono" style="color:${al && al.accuracy >= 90 ? 'var(--green)' : al && al.accuracy >= 75 ? 'var(--orange)' : 'var(--red)'}">${al ? al.accuracy + '%' : '—'}</div><div class="s">漏 ${al ? al.miss.length : 0} · 换 ${al ? al.sub.length : 0} · 多 ${al ? al.extra.length : 0}</div></div>`,
+    `<div class="asr-stat"><div class="k">语速</div><div class="v mono">${res.wpm}</div><div class="s">${refWpm ? '原声约 ' + refWpm + ' WPM' : 'WPM'}</div></div>`,
+    `<div class="asr-stat"><div class="k">停顿 ≥1 秒</div><div class="v mono">${res.pauses1 + res.pauses2}</div><div class="s">最长 ${maxPause ? maxPause.toFixed(1) + ' 秒' : '无'}</div></div>`,
+    `<div class="asr-stat"><div class="k">语调幅度</div><div class="v mono">${res.f0 ? res.f0.range : '—'}</div><div class="s">${refAc && refAc.f0 ? '原声 ' + refAc.f0.range + ' 半音' : '半音'}</div></div>`,
+    `<div class="asr-stat"><div class="k">音高起伏</div><div class="v mono">${res.f0 ? res.f0.std : '—'}</div><div class="s">${refAc && refAc.f0 ? '原声 ' + refAc.f0.std + ' 半音' : '半音'}</div></div>`
+  ].join('');
+  const notes = [];
+  if (al && al.miss.length) notes.push(`<b>漏读/没听清：</b>${al.miss.map(esc).join(' · ')}`);
+  if (al && al.sub.length) notes.push(`<b>疑似读错（原文 → 识别到）：</b>${al.sub.map(s => esc(s.ref) + ' → ' + esc(s.hyp)).join(' · ')}`);
+  if (al && al.extra.length) notes.push(`<b>多读：</b>${al.extra.map(esc).join(' · ')}`);
+  if (refAc && refAc.f0 && res.f0) {
+    const d = Math.round((res.f0.range - refAc.f0.range) * 10) / 10;
+    if (d <= -2) notes.push(`<b>语调比原声平 ${Math.abs(d)} 个半音</b>：句末和重音处多给一点高低差`);
+    else if (d >= 2) notes.push(`<b>语调比原声起伏大 ${d} 个半音</b>：跟读时贴近原声的节奏，不用额外夸张`);
+  }
+  panel.classList.remove('hide');
+  panel.innerHTML = `<div class="asr-panel">
+    <div class="between mb6"><b class="small">跟读分析（第 4 遍录音）</b><span class="xs sec">${esc((Speech.MODELS[res.model] || Speech.MODELS.base).label)} · 本机识别</span></div>
+    <div class="asr-grid">${rows}</div>
+    ${wordsHTML ? `<div class="diff-line mt6">${wordsHTML}</div>` : ''}
+    ${notes.length ? `<div class="xs mt6" style="line-height:1.9">${notes.join('<br>')}</div>` : ''}
+    ${res.f0 && res.f0.contour && res.f0.contour.length > 3 ? pitchSpark(res.f0) : ''}
+    <details class="mt6"><summary class="xs sec">转写文本（核对用）</summary><div class="small mt6">${esc(res.text || '（没识别到内容）')}</div></details>
+    <div class="xs sec mt6">「疑似读错」是识别结果与原文对不上——可能是发音问题，也可能是识别模型没听出来，回听确认一下。</div>
+  </div>`;
+}
+
+async function runR2Analysis(mat, blob) {
+  const panel = $('#r2Analysis');
+  if (!panel) return;
+  panel.classList.remove('hide');
+  panel.innerHTML = `<div class="asr-panel"><div class="xs sec" id="r2AsrState">正在分析第 4 遍录音…</div></div>`;
+  /* 原声：只解码算音高和语速参考，不跑识别 */
+  const refP = (async () => {
+    if (RT.r2.refAc && RT.r2.refAc.id === mat.id) return RT.r2.refAc.val;
+    let val = null;
+    try {
+      const src = await Clip.srcFor(mat);
+      if (src && src.src) {
+        const rb = await (await fetch(src.src)).blob();
+        val = await Speech.acousticOnly(rb);
+      }
+    } catch (e) { val = null; }
+    RT.r2.refAc = { id: mat.id, val };
+    return val;
+  })();
+  const [res, refAc] = await Promise.all([
+    Speech.analyze(blob, {
+      reference: mat.text,
+      onProgress: info => { const el = $('#r2AsrState'); if (el) el.textContent = asrProgressText(info); }
+    }),
+    refP
+  ]);
+  RT.r2.lastRes = res;
+  renderR2Analysis(res, refAc, mat);
+}
 
 /* 录音电平监视：直接显示麦克风有没有吃到声音（实测，不是装饰） */
 let micWatch = null;
@@ -645,18 +775,19 @@ $('#r3Start').addEventListener('click', async () => {
   $('#r3Start').disabled = true;
   updateR3Timer();
 
-  /* 录音 + 可选语音识别 */
+  /* 录音（结束后自动分析：本机 Whisper 转写 + 声学测量） */
   if (Rec.supported) {
     try {
       await Rec.start();
       RT.r3.rec = true;
+      $('#r3Analysis').classList.add('hide');
+      $('#r3MicHint').textContent = '正在录音…说完记得点「结束这一遍」';
       startMicWatch('#r3MicHint');
     } catch (e) {
       RT.r3.rec = false;
       $('#r3MicHint').textContent = '本遍没录音：' + Rec.micErrorName(e);
     }
   }
-  if (SR.supported) { RT.r3.sr = SR.start(t => { $('#r3WpmHint').textContent = '识别中：' + t.slice(-40); }); }
 
   RT.r3.timer = setInterval(async () => {
     RT.r3.remain--;
@@ -679,37 +810,60 @@ async function stopR3Round(auto) {
   RT.r3.timer = null;
   $('#r3Stop').classList.add('hide');
 
-  let words = 0, dur = R3_PLAN[RT.r3.round];
+  const roundNo = RT.r3.round + 1;
+  let dur = R3_PLAN[RT.r3.round], blob = null;
   stopMicWatch();
   if (RT.r3.rec) {
     const r = await Rec.stop();
+    RT.r3.rec = false;
     const bad = judgeRecording(r);
     if (r && !bad) {
       const a = $('#r3Audio'); a.src = r.url; a.classList.remove('hide');
       AudioDB.put('r3-' + Store.today() + '-' + RT.r3.round, r.blob).catch(() => {});
       dur = Math.max(20, r.duration || dur);
+      blob = r.blob;
       $('#r3MicHint').textContent = `本遍已录 ${r.duration} 秒 · 峰值 ${Math.round(r.peak * 100)}%`;
     } else {
       $('#r3MicHint').textContent = '本遍没录上：' + bad;
       Toast(bad);
     }
-    RT.r3.rec = false;
-  }
-  if (RT.r3.sr) {
-    SR.stop();
-    const txt = SR.text;
-    words = Store.words(txt).length;
-    RT.r3.sr = false;
-    if (!words) { Toast('自动识别没拿到内容，稍后手填词数'); }
   }
 
-  RT.r3.results.push({ round: RT.r3.round + 1, words, dur, auto });
+  /* 自动分析：本机转写算词数 + 能量分段算停顿 + 语调（音频不出本机） */
+  const panel = $('#r3Analysis');
+  let res = null;
+  if (blob) {
+    panel.classList.remove('hide');
+    panel.innerHTML = `<div class="asr-panel"><div class="xs sec" id="r3AsrState">正在分析第 ${roundNo} 遍…</div></div>`;
+    $('#r3Start').disabled = true;
+    res = await Speech.analyze(blob, {
+      reference: getMat().text,
+      onProgress: info => { const el = $('#r3AsrState'); if (el) el.textContent = asrProgressText(info); }
+    });
+  }
+
+  if (res && res.ok) {
+    RT.r3.results.push({
+      round: roundNo, words: res.words, dur: Math.round(res.dur), auto: !!auto,
+      wpm: res.wpm, articulation: res.articulation, pauses2: res.pauses2,
+      pauses: res.pauses, pauseTotal: res.pauseTotal, fillers: res.fillers,
+      coverage: res.coverage, f0: res.f0, text: res.text
+    });
+    $('#r3Words').value = res.words;
+    $('#r3Pauses').value = res.pauses2;
+    panel.innerHTML = asrPanelHTML(`第 ${roundNo} 遍 · 自动分析`, res);
+    renderR3Rounds();
+    $('#r3WpmHint').textContent = `第 ${roundNo} 遍：${res.words} 词 / ${Math.round(res.dur)} 秒 = ${res.wpm} WPM（有效语速 ${res.articulation} · ≥2 秒停顿 ${res.pauses2} 次）—— 已自动填好，直接点「完成本环」。`;
+  } else {
+    RT.r3.results.push({ round: roundNo, words: 0, dur: Math.round(dur), auto: !!auto, err: res && res.error });
+    if (res && res.error) {
+      panel.classList.remove('hide');
+      panel.innerHTML = `<div class="asr-panel"><b class="small">第 ${roundNo} 遍没分析成功</b><div class="xs sec mt6">${esc(res.error)}</div><div class="xs sec mt6">可以在下面手填词数和停顿，或重录这一遍。</div></div>`;
+    }
+    $('#r3WpmHint').textContent = `第 ${roundNo} 遍：没拿到词数（${res && res.error ? res.error : '没录上音'}）—— 手填一下，或下一遍重录。`;
+  }
+
   RT.r3.round++;
-
-  const w = words || Math.round(dur / 60 * (LEVELS[Store.state.profile.level || 'B1'].wpmMin + 10));
-  if (words) $('#r3Words').value = words;
-  const wpm = Math.round(w / (dur / 60));
-  $('#r3WpmHint').textContent = `第 ${RT.r3.round} 遍：${w} 词 / ${Math.round(dur)} 秒 ≈ ${wpm} WPM`;
 
   if (RT.r3.round === 2) {
     /* 第 2 遍之后必须插 30 秒调整：否则第三遍只是重复，不会有语言增长 */
@@ -724,8 +878,33 @@ async function stopR3Round(auto) {
   } else {
     $('#r3Start').disabled = true;
     $('#r3Start').textContent = '三遍完成';
-    Toast('三遍完成，填一下停顿次数就能收工');
+    Toast('三遍完成，词数和停顿都自动填好了，点「完成本环」收工');
   }
+}
+
+/* 三遍放在一起看：4/3/2 的进步是「停顿变少、说得更多」，不是单纯变快 */
+function renderR3Rounds() {
+  const box = $('#r3Rounds');
+  const rows = RT.r3.results.filter(r => r.words);
+  if (rows.length < 2) { box.classList.add('hide'); return; }
+  const best = Math.min(...rows.map(r => r.pauses2));
+  box.classList.remove('hide');
+  box.innerHTML = `<div class="asr-panel">
+    <b class="small">三遍对比（自动）</b>
+    <div class="table-wrap mt6"><table>
+      <thead><tr><th>遍</th><th>词数</th><th>WPM</th><th>有效语速</th><th>≥2 秒停顿</th><th>停顿合计</th><th>语调幅度</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td class="mono">${r.round}</td>
+        <td class="mono">${r.words}</td>
+        <td class="mono">${r.wpm}</td>
+        <td class="mono">${r.articulation}</td>
+        <td class="mono">${r.pauses2 === best ? `<span class="badge badge-green">${r.pauses2}</span>` : r.pauses2}</td>
+        <td class="mono">${r.pauseTotal != null ? r.pauseTotal + 's' : '—'}</td>
+        <td class="mono">${r.f0 ? r.f0.range : '—'}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>
+    <div class="xs sec mt6">目标：第 3 遍比第 1 遍「≥2 秒停顿」更少、词数更多；速度变快但停顿没少 = 只是重复，不算长进。</div>
+  </div>`;
 }
 
 /* 30 秒调整：填了才算，跳过要明说 */
@@ -754,14 +933,28 @@ $('#r3Done').addEventListener('click', () => {
   const last = RT.r3.results[RT.r3.results.length - 1];
   const dur = last ? last.dur : 60;
   const wpm = words ? Math.round(words / (dur / 60)) : 0;
-  if (!wpm) { Toast('先填说出的词数'); return; }
+  if (!wpm) { Toast('等本机分析填上词数，或手动填一个'); return; }
+  const roundData = RT.r3.results.filter(r => r.words).map(r => ({
+    round: r.round, words: r.words, wpm: r.wpm, articulation: r.articulation,
+    pauses2: r.pauses2, pauseTotal: r.pauseTotal, f0range: r.f0 ? r.f0.range : null, dur: r.dur
+  }));
+  const auto = !!(last && last.words);
   const s = Store.patchSession(Store.today(), {
-    ring3: { wpm, pauses, words, seconds: Math.round(dur), rounds: RT.r3.results.length, minutes: 15, adjust: RT.r3.adjust || null }
+    ring3: {
+      wpm, pauses, words, seconds: Math.round(dur), rounds: RT.r3.results.length, minutes: 15,
+      adjust: RT.r3.adjust || null, auto,
+      articulation: last.articulation != null ? last.articulation : null,
+      fillers: last.fillers != null ? last.fillers : null,
+      coverage: last.coverage != null ? last.coverage : null,
+      f0: last.f0 || null,
+      transcript: last.text ? String(last.text).slice(0, 1200) : '',
+      roundData
+    }
   });
   setRingStatus(3, s.ring3);
   $('#ring4').classList.remove('locked');
   updateProgressBadge();
-  Toast(`记录：${wpm} WPM，停顿 ${pauses} 次`);
+  Toast(`记录：${words} 词 · ${wpm} WPM · ≥2 秒停顿 ${pauses} 次${auto ? '（自动分析）' : ''}`);
 });
 
 /* ---------- 环 4：泛听 ---------- */
@@ -1170,9 +1363,10 @@ function renderAssess() {
     </div>
     <audio id="asAudio" controls class="hide"></audio>
     <div class="xs sec mt6" id="asMicHint"></div>
+    <div id="asAnalysis" class="hide"></div>
     <div class="form-row mt10">
-      <div class="form-group"><label>词数（听完数一次）</label><input type="number" id="asWords" placeholder="例：180"></div>
-      <div class="form-group"><label>2 秒以上停顿</label><input type="number" id="asPauses" placeholder="例：4"></div>
+      <div class="form-group"><label>独白词数 <span class="badge badge-green">自动识别</span></label><input type="number" id="asWords" placeholder="自动填，也可手改"></div>
+      <div class="form-group"><label>&gt;2 秒停顿 <span class="badge badge-green">自动识别</span></label><input type="number" id="asPauses" placeholder="自动填，也可手改"></div>
     </div>
     <div class="row mt10">
       <button class="btn btn-green btn-sm" id="asSave">保存这次基准</button>
@@ -1229,7 +1423,21 @@ function renderAssess() {
       const a = $('#asAudio'); a.src = r.url; a.classList.remove('hide');
       AudioDB.put('assess-' + Store.today().slice(0, 7), r.blob).catch(() => {});
       $('#asMicHint').textContent = `已录 ${r.duration} 秒 · 峰值 ${Math.round(r.peak * 100)}%`;
-      Toast('录好了。数一下词数，填进去再保存');
+      const box = $('#asAnalysis');
+      box.classList.remove('hide');
+      box.innerHTML = `<div class="asr-panel"><div class="xs sec" id="asAsrState">正在分析这段独白…</div></div>`;
+      const res = await Speech.analyze(r.blob, {
+        onProgress: info => { const el = $('#asAsrState'); if (el) el.textContent = asrProgressText(info); }
+      });
+      if (res && res.ok) {
+        $('#asWords').value = res.words;
+        $('#asPauses').value = res.pauses2;
+        box.innerHTML = asrPanelHTML('90 秒独白 · 自动分析', res);
+        Toast(`自动分析好了：${res.words} 词 · ≥2 秒停顿 ${res.pauses2} 次，直接保存即可`);
+      } else {
+        box.innerHTML = `<div class="asr-panel"><b class="small">这段没分析出来</b><div class="xs sec mt6">${esc(res && res.error ? res.error : '原因不明')}</div><div class="xs sec mt6">手填词数和停顿，或重录一次。</div></div>`;
+        Toast('分析没成功，词数需要手填');
+      }
     } else {
       $('#asMicHint').textContent = bad;
       Toast(bad);
@@ -1496,6 +1704,11 @@ function renderSettings() {
     : `<option value="">（浏览器未提供英文语音）</option>`;
   if (p.voice) $('#setVoice').value = p.voice;
 
+  if ($('#setAsr')) {
+    $('#setAsr').value = Speech.modelKey();
+    $('#asrInfo').textContent = ASR_INFO[Speech.modelKey()];
+  }
+
   const pl = p.placement;
   $('#placementInfo').textContent = pl
     ? `上一次校准：${pl.date} · 总分 ${pl.score}% · A2 ${pl.tiers.t1}% / B1 ${pl.tiers.t2}% / B2 ${pl.tiers.t3}% / C1 ${pl.tiers.t4}%`
@@ -1517,6 +1730,17 @@ async function refreshMicList() {
 }
 
 let micTesting = false;
+const ASR_INFO = {
+  base: '标准模型 base.en：本机转写更准（口音、连读更稳），每 28 秒录音约需 13 秒分析。模型约 77MB，首次使用从国内镜像下载一次，之后缓存在本机、可离线用。',
+  tiny: '极速模型 tiny.en：分析快约 2 倍，看词数/停顿趋势够用；口音重时转写与跟读比对会差一些。模型约 41MB。'
+};
+if ($('#setAsr')) {
+  $('#setAsr').addEventListener('change', () => {
+    Speech.setModel($('#setAsr').value);
+    $('#asrInfo').textContent = ASR_INFO[Speech.modelKey()];
+    Toast('下次分析改用：' + ($('#setAsr').selectedOptions[0] ? $('#setAsr').selectedOptions[0].textContent : ''));
+  });
+}
 if ($('#setMic')) {
   $('#setMic').addEventListener('change', () => {
     Rec.setDevice($('#setMic').value);

@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="听说训练">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="assets/css/app.css?v=17">
+<link rel="stylesheet" href="assets/css/app.css?v=18">
 </head>
 <body>
 
@@ -210,6 +210,7 @@
           <span class="xs sec" id="r2MicHint"></span>
         </div>
         <audio id="r2Audio" controls class="hide"></audio>
+        <div id="r2Analysis" class="hide"></div>
         <div class="form-group mt16">
           <label>回听对比：我只挑这 2 处差异</label>
           <textarea id="r2Notes" rows="2" placeholder="例：① their 的 th 我发成了 d；② 句尾 -ed 没出声"></textarea>
@@ -256,17 +257,20 @@
             <button class="btn btn-ghost btn-sm" id="r3AdjustSkip">跳过（只是重复，不算长进）</button>
           </div>
         </div>
+        <!-- 自动分析：本机 Whisper 转写 + 声学测量，音频不上传 -->
+        <div id="r3Analysis" class="hide"></div>
+        <div id="r3Rounds" class="hide"></div>
         <div class="form-row mt16">
           <div class="form-group">
-            <label>说出的词数（手数一次，误差约 ±10%）</label>
-            <input type="number" id="r3Words" placeholder="例：180" min="0">
+            <label>说出的词数 <span class="badge badge-green">自动识别</span></label>
+            <input type="number" id="r3Words" placeholder="自动填，也可手改" min="0">
           </div>
           <div class="form-group">
-            <label>超过 2 秒的停顿次数</label>
-            <input type="number" id="r3Pauses" placeholder="例：4" min="0">
+            <label>超过 2 秒的停顿次数 <span class="badge badge-green">自动识别</span></label>
+            <input type="number" id="r3Pauses" placeholder="自动填，也可手改" min="0">
           </div>
         </div>
-        <div class="form-hint" id="r3WpmHint">WPM = 词数 ÷ 分钟数。浏览器语音识别走 Google 服务，国内一般不可用（会报 network），词数需手数——只看趋势，不比绝对值。</div>
+        <div class="form-hint" id="r3WpmHint">每遍录完自动分析：本机语音识别算词数、能量分段算停顿，同时给出语速、填充词、内容覆盖和语调（音高）分析——不用手数，音频不出本机。</div>
         <button class="btn btn-green mt16" id="r3Done">完成本环</button>
       </div>
     </div>
@@ -403,6 +407,15 @@
         </div>
       </div>
       <div class="form-group"><label>每日复习卡片数</label><input type="number" id="setCards" min="4" max="30"></div>
+      <div class="form-row">
+        <div class="form-group"><label>本机语音识别模型（环 2/环 3 自动分析）</label>
+          <select id="setAsr">
+            <option value="base">标准 base.en（约 77MB，推荐）</option>
+            <option value="tiny">极速 tiny.en（约 41MB，快约 2 倍，口音重时略差）</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-hint" id="asrInfo"></div>
       <div class="row">
         <button class="btn btn-primary" id="setSave">保存设置</button>
         <button class="btn btn-outline btn-sm" id="btnRetake">重做校准测试</button>
@@ -465,11 +478,12 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/js/content.js?v=17"></script>
-<script src="assets/js/store.js?v=17"></script>
-<script src="assets/js/audio.js?v=17"></script>
-<script src="assets/js/sync.js?v=17"></script>
-<script src="assets/js/app.js?v=17"></script>
+<script src="assets/js/content.js?v=18"></script>
+<script src="assets/js/store.js?v=18"></script>
+<script src="assets/js/audio.js?v=18"></script>
+<script src="assets/js/sync.js?v=18"></script>
+<script src="assets/js/speech.js?v=18"></script>
+<script src="assets/js/app.js?v=18"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {

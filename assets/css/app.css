@@ -325,3 +325,18 @@ a { color: var(--accent); }
 .dw-extra { color: var(--red); opacity: .65; text-decoration: line-through; text-decoration-thickness: 2px; }
 .dw-miss { color: var(--red); background: rgba(220, 38, 38, .13); border-bottom: 2px solid var(--red); padding: 1px 4px; border-radius: 3px; font-weight: 700; }
 .diff-line .arrow { color: var(--secondary); font-size: 12px; margin: 0 3px; }
+
+/* ---------- 自动语音分析面板（环 2 跟读 / 环 3 复述 / 月度独白） ---------- */
+.asr-panel { border: 1px solid #dbeafe; background: #f8fbff; border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+.asr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin: 8px 0; }
+.asr-stat { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; }
+.asr-stat .k { font-size: 11px; color: #6b7280; }
+.asr-stat .v { font-size: 20px; font-weight: 800; line-height: 1.25; }
+.asr-stat .s { font-size: 10.5px; color: #9ca3af; }
+.asr-spark { width: 100%; height: 54px; display: block; margin: 6px 0 2px; }
+.dw-sub { color: var(--orange); font-weight: 700; }
+details > summary { cursor: pointer; }
+@media (max-width: 720px) {
+  .asr-grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .asr-stat .v { font-size: 17px; }
+}
